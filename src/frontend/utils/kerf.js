@@ -16,6 +16,17 @@ export function nodeStatus(server, online) {
   return server.cpu != null || server.ram_total > 0 || server.disk_total > 0 ? 'online' : 'waiting'
 }
 
+// Keep the protocol visible when e.g. 联通 and 联通V6 share a compact row.
+export function compactProbeLabel(name) {
+  const version = name.match(/(?:ip)?v\s*([46])(?!\d)/i)
+  const suffix = version ? 'V' + version[1] : ''
+  const base = version ? name.replace(version[0], '').trim() : name
+  const carrier = /电信|联通|移动|广电|教育网|電信|聯通|移動|廣電|教育網|CT|CU|CM/i.exec(base)
+  const text = carrier ? carrier[0].toUpperCase() : base
+  const length = /[\u4e00-\u9fff]/.test(text) ? (suffix ? 2 : 3) : (suffix ? 3 : 4)
+  return [...text].slice(0, length).join('').replace(/[-_ ]+$/, '') + suffix
+}
+
 // Server links are encoded router paths and can already include a site index.
 export function latencyLink(path) {
   return path + (path.includes('?') ? '&' : '?') + 'tab=latency'

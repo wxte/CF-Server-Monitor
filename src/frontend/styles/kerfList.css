@@ -213,7 +213,7 @@ body .kerf-dashboard .terminal-header {
   .kerf-results { --node-gap:4px }
 }
 @media(max-width:359px) {
-  .kerf-dashboard .terminal-table .table-latency .lines { width:78px }
+  .kerf-dashboard .terminal-table .table-latency .lines { width:88px }
   .kerf-dashboard .server-card .metric-ring-center-memory { font-size:11px }
 }
 @media (min-width:769px) {

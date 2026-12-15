@@ -196,14 +196,15 @@ const vRowEnter = {
   .rate { font-size:11.5px }
 }
 @media(max-width:400px) {
-  .kerf-row { grid-template-columns:minmax(0,1fr) 112px 56px; gap:5px }
+  .kerf-row { grid-template-columns:minmax(0,1fr) 112px 60px; gap:5px }
   .rate,.sub { font-size:11px }
+  .rate { letter-spacing:-.02em }
 }
 @media(max-width:380px) {
   .sub { font-size:10.5px; margin-left:17px }
 }
 @media(max-width:359px) {
-  .kerf-row { grid-template-columns:minmax(0,1fr) 78px 54px; gap:4px }
+  .kerf-row { grid-template-columns:minmax(0,1fr) 88px 57px; gap:4px }
 }
 /* At grid breakpoints the name column can shrink even as the viewport grows. */
 @container (max-width:205px) {

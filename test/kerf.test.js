@@ -1,7 +1,15 @@
 import test from 'node:test'
 import { DASHBOARD_VIEWS, normalizeDashboardView, resolveDisplayMode } from '../src/frontend/utils/displayMode.js'
 import assert from 'node:assert/strict'
-import { latencyLink, nodeStatus, readKerf, kerfDefaults, expiryWarning, filterNodes, listGroups, listSummary, rateShort } from '../src/frontend/utils/kerf.js'
+import { compactProbeLabel, latencyLink, nodeStatus, readKerf, kerfDefaults, expiryWarning, filterNodes, listGroups, listSummary, rateShort } from '../src/frontend/utils/kerf.js'
+
+test('Compact probe labels distinguish IPv4 and IPv6 carriers', () => {
+  assert.equal(compactProbeLabel('上海联通'), '联通')
+  assert.equal(compactProbeLabel('联通V6'), '联通V6')
+  assert.equal(compactProbeLabel('广州电信 IPv6'), '电信V6')
+  assert.equal(compactProbeLabel('CU-v4'), 'CUV4')
+  assert.equal(compactProbeLabel('教育网'), '教育网')
+})
 
 test('Latency links retain the encoded node and optional API site on direct navigation', () => {
   assert.equal(latencyLink('/server/host1'), '/server/host1?tab=latency')
