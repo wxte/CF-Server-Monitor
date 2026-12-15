@@ -16,6 +16,11 @@ export function nodeStatus(server, online) {
   return server.cpu != null || server.ram_total > 0 || server.disk_total > 0 ? 'online' : 'waiting'
 }
 
+// Server links are encoded router paths and can already include a site index.
+export function latencyLink(path) {
+  return path + (path.includes('?') ? '&' : '?') + 'tab=latency'
+}
+
 export function readKerf(options) {
   const raw = options?.kerf
   const result = { ...kerfDefaults }

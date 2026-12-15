@@ -89,6 +89,7 @@
                 <tr>
                   <th></th>
                   <th>{{ trans.hostname }}</th>
+                  <th v-if="cardConfig.showLatency" class="latency-heading">{{ trans.latencyTab }}</th>
                   <th>{{ trans.region }}</th>
                   <th>{{ trans.osArch }}</th>
                   <th>CPU</th>
@@ -103,26 +104,30 @@
               </thead>
               <tbody>
                 <tr v-if="isLoading">
-                  <td class="table-empty-state" colspan="12">
+                  <td class="table-empty-state" :colspan="cardConfig.showLatency ? 13 : 12">
                     <div class="loading-spinner-small"></div>
                     <span>$ {{ trans.loading }}</span>
                   </td>
                 </tr>
                 <tr v-else-if="filteredServers.length === 0">
-                  <td class="table-empty-state" colspan="12">[*] {{ trans.noData }}</td>
+                  <td class="table-empty-state" :colspan="cardConfig.showLatency ? 13 : 12">[*] {{ trans.noData }}</td>
                 </tr>
                 <tr
                   v-for="server in filteredServers"
                   :key="getServerLink(server)"
                   :data-kerf-node="getServerLink(server)"
-                  @click="goToServer(server)" @keydown.enter.prevent="goToServer(server)"
-                  tabindex="0" class="table-cursor-pointer"
+                  @click="goToServer(server, $event)" @keydown.enter.self.prevent="goToServer(server)"
+                  tabindex="0" class="table-cursor-pointer" :class="{ 'is-off': !listMetrics.online(server) }"
                   :data-region="(server.region || 'xx').toLowerCase()"
                 >
                   <td class="table-center-cell">
                     <KerfStatusDot :state="nodeStatus(server, listMetrics.online(server))" />
                   </td>
-                  <td><b class="table-server-name">{{ server.name }}</b></td>
+                  <td><b class="table-server-name" :title="server.name">{{ server.name }}</b></td>
+                  <td v-if="cardConfig.showLatency" class="table-latency">
+                    <KerfLatencyLines table :server="server" :sys-config="cardConfig" :to="getServerLink(server)"
+                      :reporting="nodeStatus(server, listMetrics.online(server)) === 'online'" />
+                  </td>
                   <td>
                     <span v-if="kerf.country_style !== 'text' && server.region && server.region !== 'xx'" class="country-os-icons">
                       <img :src="getPublicAssetUrl('flags/' + getFlagRegionCode(server.region) + '.svg')" :alt="server.region" class="flag-img">
@@ -174,8 +179,8 @@
                   <td class="table-conn-cell">
                     <span class="conn-pair">{{ formatConnPair(server) }}</span>
                   </td>
-                  <td>{{ listMetrics.online(server) ? formatBytes(server.net_in_speed) + '/s' : '—' }}</td>
-                  <td>{{ listMetrics.online(server) ? formatBytes(server.net_out_speed) + '/s' : '—' }}</td>
+                  <td>{{ nodeStatus(server, listMetrics.online(server)) === 'online' ? formatBytes(server.net_in_speed) + '/s' : '—' }}</td>
+                  <td>{{ nodeStatus(server, listMetrics.online(server)) === 'online' ? formatBytes(server.net_out_speed) + '/s' : '—' }}</td>
                   <td class="update-time label-small">{{ getUpdateTime(server.last_updated) }}</td>
                 </tr>
               </tbody>
@@ -227,9 +232,10 @@
 import { ref, computed, inject, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useDashboardReturn } from '../composables/useDashboardReturn.js'
-import { readKerf, filterNodes, nodeStatus, accentStyle, listGroups as collectGroups, listSummary } from '../utils/kerf.js'
+import { readKerf, filterNodes, nodeStatus, latencyLink, accentStyle, listGroups as collectGroups, listSummary } from '../utils/kerf.js'
 import KerfListSummary from '../components/KerfListSummary.vue'
 import KerfListRow from '../components/KerfListRow.vue'
+import KerfLatencyLines from '../components/KerfLatencyLines.vue'
 import KerfMap from '../components/KerfMap.vue'
 import KerfOverview from '../components/KerfOverview.vue'
 import { dashboardSnapshot, nextRefreshDelay } from '../utils/dashboardSnapshot.js'
@@ -249,7 +255,7 @@ import { TIME, DEFAULT_SITE_TITLE, STORAGE, LATENCY_WINDOW } from '../utils/cons
 import { normalizeTimestamp as normalizeMetricTimestamp } from '../utils/time.js'
 import { normalizeDashboardView, normalizeDisplayMode, resolveDisplayMode } from '../utils/displayMode.js'
 import { getPlaybackElapsedMs, resolvePlaybackCursor } from '../utils/playback.js'
-import { getMikusAssetUrl, isMikusThemeEnabled, normalizeThemeOptions, setMikusThemeClass } from '../utils/themeOptions.js'
+import { getThreeNetPanelCount, getMikusAssetUrl, isMikusThemeEnabled, normalizeThemeOptions, setMikusThemeClass } from '../utils/themeOptions.js'
 
 const servers = ref([])
 const appConfig = inject('appConfig', null)
@@ -297,7 +303,9 @@ const kerf = computed(() => {
   return result
 })
 const cardConfig = computed(() => ({
-  ...sysConfig.value, kerf: kerf.value, show_price: sysConfig.value.show_price && kerf.value.show_price
+  ...sysConfig.value, kerf: kerf.value,
+  showLatency: kerf.value.show_latency && getThreeNetPanelCount(sysConfig.value.theme_options) > 0,
+  show_price: sysConfig.value.show_price && kerf.value.show_price
 }))
 const query = ref('')
 const nodeSort = ref('')
@@ -884,8 +892,11 @@ const getServerLink = (server) => {
   return apiIndex > 0 ? `${path}?apiIndex=${apiIndex}` : path
 }
 
-const goToServer = (server) => {
-  router.push(getServerLink(server))
+const goToServer = (server, event) => {
+  // The probe link handles its own navigation, including modified clicks.
+  if (event?.target.closest('a')) return
+  const path = getServerLink(server)
+  router.push(event?.target.closest('.table-latency') ? latencyLink(path) : path)
 }
 
 const handleThemeOptionsChanged = (event) => {

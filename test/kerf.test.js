@@ -1,7 +1,12 @@
 import test from 'node:test'
 import { DASHBOARD_VIEWS, normalizeDashboardView, resolveDisplayMode } from '../src/frontend/utils/displayMode.js'
 import assert from 'node:assert/strict'
-import { nodeStatus, readKerf, kerfDefaults, expiryWarning, filterNodes, listGroups, listSummary, rateShort } from '../src/frontend/utils/kerf.js'
+import { latencyLink, nodeStatus, readKerf, kerfDefaults, expiryWarning, filterNodes, listGroups, listSummary, rateShort } from '../src/frontend/utils/kerf.js'
+
+test('Latency links retain the encoded node and optional API site on direct navigation', () => {
+  assert.equal(latencyLink('/server/host1'), '/server/host1?tab=latency')
+  assert.equal(latencyLink('/server/a%2Fb%3Fc?apiIndex=2'), '/server/a%2Fb%3Fc?apiIndex=2&tab=latency')
+})
 
 test('Kerf distinguishes a first report, idle CPU and stale metrics across views', () => {
   assert.equal(nodeStatus({ cpu: null, ram_total: 0, disk_total: 0 }, true), 'waiting')

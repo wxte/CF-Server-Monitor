@@ -242,7 +242,8 @@ export function useServerCardData(props) {
 
   const uptimeText = computed(() => formatUptime(props.server.boot_time, currentTime.value))
 
-  const formatMetricUsage = (used, total) => `${formatBytes((Number(used) || 0) * 1024 * 1024)} / ${formatBytes((Number(total) || 0) * 1024 * 1024)}`
+  const metricSize = value => formatBytes((Number(value) || 0) * 1024 * 1024).replace(' ', '\u00a0')
+  const formatMetricUsage = (used, total) => total > 0 ? `${metricSize(used)} / ${metricSize(total)}` : '—'
   const ramUsageText = computed(() => formatMetricUsage(props.server.ram_used, props.server.ram_total))
   const diskUsageText = computed(() => formatMetricUsage(props.server.disk_used, props.server.disk_total))
 
@@ -272,6 +273,55 @@ export function useServerCardData(props) {
 
   const roundedPercent = (value) => Math.round(clampPercent(value))
 
+  return {
+    trans,
+    currentTime, kerf, showExpiry,
+    regionCode,
+    isOnline,
+    status,
+    cpuPercent,
+    cpuCores,
+    ramPercent,
+    swapPercent,
+    hasSwapData,
+    diskPercent,
+    trafficLimitSummary,
+    trafficUsagePercent,
+    trafficUsagePercentText,
+    trafficLimitPercentText,
+    trafficLimitText,
+    tagList,
+    tagColorClass,
+    hasPublicIPv4,
+    hasPublicIPv6,
+    netInSpeed,
+    netOutSpeed,
+    tcpConn,
+    udpConn,
+    connPair,
+    totalRx,
+    totalTx,
+    totalRxMonthly,
+    totalTxMonthly,
+    priceText,
+    expireDateTitle,
+    loadAvg,
+    uptimeText,
+    ramUsageText,
+    diskUsageText,
+    isExpired,
+    expireText,
+    getUsageColor,
+    getRingStyle,
+    getMemoryRingStyle,
+    roundedPercent,
+    getPublicAssetUrl,
+    formatBytes
+  }
+}
+
+export function useServerLatency(props) {
+  const trans = useTranslation()
   const isPingValid = ping => Number.isFinite(ping) && ping > 0
 
   const getPingColor = (ping) => {
@@ -361,7 +411,7 @@ export function useServerCardData(props) {
   }
 
   const buildThreeNetRow = (def) => {
-    const customName = props.sysConfig?.[def.nameKey]
+    const customName = props.sysConfig?.[def.nameKey] || props.server[def.nameKey]
     const label = String(customName || trans.value[def.labelKey] || def.fallbackLabel)
     const pingSeries = getLatencySeries('ping', def.key)
     const lossSeries = getLatencySeries('loss', def.key)
@@ -393,7 +443,7 @@ export function useServerCardData(props) {
     return {
       ...def,
       label,
-      latestPing: isDisabledByLatestLoss(def.key) ? false : currentPing(props.server[def.pingField], points.map(point => point.ping), props.server[def.lossField]),
+      latestPing: currentPing(props.server[def.pingField], points.map(point => point.ping), props.server[def.lossField]),
       averageLoss: normalizeProbeMetricValue(props.server[def.lossField]) ?? getAverageSeriesValue(lossSeries),
       points
     }
@@ -401,78 +451,19 @@ export function useServerCardData(props) {
 
   const threeNetPanelCount = computed(() => getThreeNetPanelCount(props.sysConfig?.theme_options))
 
+  // Cards, rows and tables must show the same probes. A zero is a timeout,
+  // while a disabled or unreported probe must not take a visible slot.
   const threeNetDetails = computed(() => {
-    const enabled = []
-    const disabled = []
+    const limit = threeNetPanelCount.value
+    const rows = []
     for (const def of THREE_NET_DEFS) {
-      (isDisabledByLatestLoss(def.key) ? disabled : enabled).push(def)
+      if (rows.length >= limit) break
+      if (isDisabledByLatestLoss(def.key)) continue
+      const row = buildThreeNetRow(def)
+      if (row.latestPing !== false && (Number.isFinite(row.latestPing) || Number.isFinite(row.averageLoss))) rows.push(row)
     }
-    // 启用的节点优先且保持原顺序；不足配置条数时用禁用节点按原顺序补位
-    return [...enabled, ...disabled].slice(0, threeNetPanelCount.value).map(buildThreeNetRow)
+    return rows
   })
 
-  const hasThreeNetDetails = computed(() => threeNetDetails.value.length > 0)
-
-  const pingList = computed(() => THREE_NET_DEFS.map(def => ({
-    key: def.key,
-    label: props.sysConfig?.[def.nameKey] || props.server[def.nameKey] || def.fallbackLabel,
-    value: pingReading(props.server[def.pingField], props.server[def.lossField])
-  })).filter(ping => Number.isFinite(ping.value)).slice(0, threeNetPanelCount.value))
-
-  const hasPingData = computed(() => pingList.value.length > 0)
-
-  return {
-    trans,
-    currentTime, kerf, showExpiry,
-    regionCode,
-    isOnline,
-    status,
-    cpuPercent,
-    cpuCores,
-    ramPercent,
-    swapPercent,
-    hasSwapData,
-    diskPercent,
-    trafficLimitSummary,
-    trafficUsagePercent,
-    trafficUsagePercentText,
-    trafficLimitPercentText,
-    trafficLimitText,
-    tagList,
-    tagColorClass,
-    hasPublicIPv4,
-    hasPublicIPv6,
-    netInSpeed,
-    netOutSpeed,
-    tcpConn,
-    udpConn,
-    connPair,
-    totalRx,
-    totalTx,
-    totalRxMonthly,
-    totalTxMonthly,
-    priceText,
-    expireDateTitle,
-    loadAvg,
-    uptimeText,
-    ramUsageText,
-    diskUsageText,
-    isExpired,
-    expireText,
-    getUsageColor,
-    getRingStyle,
-    getMemoryRingStyle,
-    roundedPercent,
-    getPingColor,
-    getLossColor,
-    formatPingValue,
-    formatLossValue,
-    pingList,
-    hasPingData,
-    threeNetDetails,
-    hasThreeNetDetails,
-    threeNetPanelCount,
-    getPublicAssetUrl,
-    formatBytes
-  }
+  return { trans, threeNetDetails, getPingColor, getLossColor, formatPingValue, formatLossValue }
 }

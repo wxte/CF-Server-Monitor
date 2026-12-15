@@ -39,13 +39,21 @@
       </div>
     </div>
 
-    <div class="node-stats">
+    <div class="detail-tabs" role="group" :aria-label="server.name || trans.kerfNodes"
+      :style="{ '--selected': latencyTab ? 1 : 0 }" @keydown="onTabKey">
+      <button type="button" data-tab="system" :aria-pressed="!latencyTab"
+        @click="selectTab('system')">{{ trans.systemTab }}</button>
+      <button type="button" data-tab="latency" :aria-pressed="latencyTab"
+        @click="selectTab('latency')">{{ trans.latencyTab }}</button>
+    </div>
+
+    <div v-show="!latencyTab" class="node-stats">
       <div><b>{{ server.cpu != null ? cpuPercent + '%' : '—' }}</b>{{ trans.cpuUsage }}</div>
       <div><b>{{ server.ram_total > 0 ? ramPercent + '%' : '—' }}</b>{{ trans.memoryUsage }}</div>
       <div><b>{{ server.disk_total > 0 ? diskPercent + '%' : '—' }}</b>{{ trans.diskUsage }}</div>
       <div><b>{{ formatUptime(server.boot_time) }}</b>{{ trans.uptime }}</div>
     </div>
-    <div class="host-card">
+    <div v-show="!latencyTab" class="host-card">
       <div class="sysinfo-grid" id="info-panel">
         <div class="sysinfo-item" v-if="server.expire_date">
           <span class="sysinfo-label">{{ trans.expire }}</span>
@@ -129,7 +137,8 @@
       <button type="button" class="btn" @click="setTimeRange(retryHours)">{{ trans.refresh }}</button>
     </div>
 
-    <div class="charts-container">
+    <!-- Keep both sets of canvases mounted. History and live reports feed the same charts on either tab. -->
+    <div v-show="!latencyTab" class="charts-container system-charts">
       <div class="chart-card" :class="{ 'full-width': isChartExpanded('cpu') }">
         <div class="chart-card-header">
           <span class="chart-title">
@@ -344,7 +353,10 @@
         </div>
       </div>
 
-      <div class="chart-card" :class="{ 'full-width': isChartExpanded('ping') }" v-show="hasPingData">
+    </div>
+
+    <div v-show="latencyTab" class="charts-container latency-charts" :aria-busy="historyPending">
+      <div class="chart-card" :class="{ 'full-width': isChartExpanded('ping') }">
         <div class="chart-card-header">
           <span class="chart-title">
             <span class="chart-title-icon">▸</span>
@@ -352,8 +364,8 @@
           </span>
           <div class="chart-header-actions">
             <div class="ping-indicator">
-              <span v-for="item in visiblePingStats" :key="item.field" :class="item.className">
-                {{ item.label }} <b>{{ item.value !== null ? item.value + 'ms' : 'Timeout' }}</b>
+              <span v-for="item in visiblePingStats" :key="item.field" :style="{ color: probeColors[item.datasetIndex] }">
+                {{ item.label }} <b>{{ item.timeout ? trans.timeout : item.value + 'ms' }}</b>
               </span>
             </div>
             <ChartExpandButton :expanded="isChartExpanded('ping')" @toggle="toggleChartExpanded('ping')" />
@@ -361,10 +373,13 @@
         </div>
         <div class="chart-body">
           <canvas ref="pingChartRef"></canvas>
+          <p v-if="historyPending || !hasPingData" class="probe-state" role="status">
+            {{ visiblePingStats.some(item => item.timeout) ? trans.timeout : probeState }}
+          </p>
         </div>
       </div>
 
-      <div class="chart-card" :class="{ 'full-width': isChartExpanded('loss') }" v-show="hasLossData">
+      <div class="chart-card" :class="{ 'full-width': isChartExpanded('loss') }">
         <div class="chart-card-header">
           <span class="chart-title">
             <span class="chart-title-icon">▸</span>
@@ -372,7 +387,7 @@
           </span>
           <div class="chart-header-actions">
             <div class="ping-indicator">
-              <span v-for="item in visibleLossStats" :key="item.field" :class="item.className">
+              <span v-for="item in visibleLossStats" :key="item.field" :style="{ color: probeColors[item.datasetIndex] }">
                 {{ item.label }} <b>{{ item.value }}%</b>
               </span>
             </div>
@@ -381,6 +396,7 @@
         </div>
         <div class="chart-body">
           <canvas ref="lossChartRef"></canvas>
+          <p v-if="historyPending || !hasLossData" class="probe-state" role="status">{{ probeState }}</p>
         </div>
       </div>
     </div>
@@ -415,7 +431,7 @@
 
 <script setup>
 import '../styles/kerfDetail.css'
-import { ref, computed, inject, onMounted, onUnmounted, nextTick, h } from 'vue'
+import { ref, computed, inject, onMounted, onUnmounted, nextTick, h, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import TerminalHeader from '../components/TerminalHeader.vue'
 import Footer from '../components/Footer.vue'
@@ -433,12 +449,31 @@ import { CHART, HISTORY } from '../utils/constants'
 import { formatDateTime, normalizeTimestamp as normalizeMetricTimestamp } from '../utils/time.js'
 import useTheme from '../composables/useTheme'
 import { isDisabledProbeMetric } from '../utils/server.js'
+import { pingReading, probeValue } from '../utils/dashboardRealtime.js'
 import { resolvePlaybackCursor } from '../utils/playback.js'
 import { readKerf, nodeStatus, accents, accentStyle } from '../utils/kerf.js'
 import { applyMikusThemeOptions } from '../utils/themeOptions.js'
 
 const route = useRoute()
 const router = useRouter()
+const latencyTab = computed(() => route.query.tab === 'latency')
+const selectTab = tab => {
+  if ((tab === 'latency') === latencyTab.value) return
+  const query = { ...route.query }
+  if (tab === 'latency') query.tab = tab
+  else delete query.tab
+  router.replace({ path: route.path, query, hash: route.hash })
+}
+const onTabKey = event => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+  const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End']
+  if (!keys.includes(event.key)) return
+  event.preventDefault()
+  const buttons = event.currentTarget.querySelectorAll('button')
+  const next = event.key === 'Home' ? 0 : event.key === 'End' ? 1 : Number(event.target === buttons[0])
+  buttons[next].focus({ preventScroll: true })
+  selectTab(buttons[next].dataset.tab)
+}
 
 // Reuse the list entry so the phone's Back gesture won't reopen this detail.
 const returnToDashboard = event => {
@@ -529,15 +564,21 @@ const ChartExpandButton = {
   }
 }
 
+// Use the same accessible probe palette for labels, legends and both charts.
+const isLightBodyTheme = () => typeof document !== 'undefined' && document.body.classList.contains('light')
+const getProbeColors = () => isLightBodyTheme()
+  ? ['#15804b', '#a1550a', '#2563c3', '#8249ba', '#c03b49', '#0b7586', '#617923', '#b02f78']
+  : ['#5ad38c', '#ffb870', '#70afff', '#c8a4ff', '#ff867e', '#55ccdf', '#bbd969', '#f49ccb']
+const probeColors = ref(getProbeColors())
 const PING_FIELD_DEFS = [
-  { field: 'ping_ct', lossField: 'loss_ct', className: 'ping-ct', datasetIndex: 0 },
-  { field: 'ping_cu', lossField: 'loss_cu', className: 'ping-cu', datasetIndex: 1 },
-  { field: 'ping_cm', lossField: 'loss_cm', className: 'ping-cm', datasetIndex: 2 },
-  { field: 'ping_bd', lossField: 'loss_bd', className: 'ping-bd', datasetIndex: 3 },
-  { field: 'ping_node_1', lossField: 'loss_node_1', className: 'ping-node-1', datasetIndex: 4 },
-  { field: 'ping_node_2', lossField: 'loss_node_2', className: 'ping-node-2', datasetIndex: 5 },
-  { field: 'ping_node_3', lossField: 'loss_node_3', className: 'ping-node-3', datasetIndex: 6 },
-  { field: 'ping_node_4', lossField: 'loss_node_4', className: 'ping-node-4', datasetIndex: 7 }
+  { field: 'ping_ct', lossField: 'loss_ct', datasetIndex: 0 },
+  { field: 'ping_cu', lossField: 'loss_cu', datasetIndex: 1 },
+  { field: 'ping_cm', lossField: 'loss_cm', datasetIndex: 2 },
+  { field: 'ping_bd', lossField: 'loss_bd', datasetIndex: 3 },
+  { field: 'ping_node_1', lossField: 'loss_node_1', datasetIndex: 4 },
+  { field: 'ping_node_2', lossField: 'loss_node_2', datasetIndex: 5 },
+  { field: 'ping_node_3', lossField: 'loss_node_3', datasetIndex: 6 },
+  { field: 'ping_node_4', lossField: 'loss_node_4', datasetIndex: 7 }
 ]
 const pingLabel = (key) => String(appConfig?.[key.startsWith('node_') ? `${key}_name` : `custom_${key}_name`] || (key === 'bd' ? 'BGP' : trans.value[`custom${key.toUpperCase().charAt(0)}${key.slice(1)}`]) || key.toUpperCase())
 
@@ -725,28 +766,13 @@ const pingChartRef = ref(null)
 const lossChartRef = ref(null)
 const loadChartRef = ref(null)
 const historyLoaded = ref(false)
+const historyPending = ref(true)
 const hasDiskIoData = ref(false)
 
 const charts = {}
 const chartsReady = ref(false)
 const expandedCharts = ref({})
-const lossHistoryFields = ref({})
-const avgPingCt = ref(null)
-const avgPingCu = ref(null)
-const avgPingCm = ref(null)
-const avgPingBd = ref(null)
-const avgPingNode1 = ref(null)
-const avgPingNode2 = ref(null)
-const avgPingNode3 = ref(null)
-const avgPingNode4 = ref(null)
-const avgLossCt = ref(null)
-const avgLossCu = ref(null)
-const avgLossCm = ref(null)
-const avgLossBd = ref(null)
-const avgLossNode1 = ref(null)
-const avgLossNode2 = ref(null)
-const avgLossNode3 = ref(null)
-const avgLossNode4 = ref(null)
+const probeAverages = ref({})
 const detailFailed = ref(false)
 const historyFailed = ref(false)
 let displayedHours = REALTIME_HISTORY_HOURS
@@ -758,6 +784,20 @@ let databaseUpgradeAlertShown = false
 let lastReportChartUpdateTime = 0
 
 const isChartExpanded = (key) => !!expandedCharts.value[key]
+
+// A canvas initialized in a hidden panel has no layout until the tab becomes visible.
+const resizeVisibleCharts = () => {
+  cancelAnimationFrame(historyFrame)
+  historyFrame = requestAnimationFrame(() => {
+    if (disposed) return
+    for (const chart of Object.values(charts)) {
+      if (!chart?.canvas?.parentElement?.clientWidth) continue
+      chart.resize()
+      chart.update('none')
+    }
+  })
+}
+watch(latencyTab, resizeVisibleCharts, { flush: 'post' })
 
 const resizeChartAfterLayout = (key) => {
   nextTick(() => {
@@ -794,49 +834,47 @@ const markDiskIoDataAvailable = (source) => {
   return hasReadableData
 }
 
-const avgPingRefs = {
-  ping_ct: avgPingCt,
-  ping_cu: avgPingCu,
-  ping_cm: avgPingCm,
-  ping_bd: avgPingBd,
-  ping_node_1: avgPingNode1,
-  ping_node_2: avgPingNode2,
-  ping_node_3: avgPingNode3,
-  ping_node_4: avgPingNode4
+// Read the plotted window after history loads or a live report advances it.
+// A missing duration is a gap, while zero loss is a valid observation.
+const refreshProbeAverages = () => {
+  const averages = {}
+  for (const { field, lossField, datasetIndex } of PING_FIELD_DEFS) {
+    for (const [chart, name] of [[charts.ping, field], [charts.loss, lossField]]) {
+      const dataset = chart?.data.datasets[datasetIndex]
+      if (!dataset) continue
+      let sum = 0, count = 0
+      for (const point of dataset.data) {
+        if (!Number.isFinite(point.y)) continue
+        sum += point.y
+        count++
+      }
+      if (count) averages[name] = sum / count
+      dataset.pointRadius = count === 1 ? 2 : 0
+    }
+  }
+  probeAverages.value = averages
 }
 
-const avgLossRefs = {
-  loss_ct: avgLossCt,
-  loss_cu: avgLossCu,
-  loss_cm: avgLossCm,
-  loss_bd: avgLossBd,
-  loss_node_1: avgLossNode1,
-  loss_node_2: avgLossNode2,
-  loss_node_3: avgLossNode3,
-  loss_node_4: avgLossNode4
+const disabledProbe = item => isDisabledProbeMetric(server.value[item.field]) || isDisabledProbeMetric(server.value[item.lossField])
+const visiblePingFields = computed(() => PING_FIELD_DEFS.filter(item => !disabledProbe(item)))
+const hasPingData = computed(() => visiblePingFields.value.some(item => probeAverages.value[item.field] != null))
+const hasLossData = computed(() => visiblePingFields.value.some(item => probeAverages.value[item.lossField] != null))
+const probeState = computed(() => historyPending.value ? trans.value.loading : trans.value.noData)
+const probeStats = loss => {
+  if (historyPending.value) return []
+  return visiblePingFields.value.flatMap(item => {
+    const field = loss ? item.lossField : item.field
+    let value = probeAverages.value[field]
+    if (value == null && isRealtimeHistoryRange()) {
+      value = loss ? probeValue(server.value[field]) : pingReading(server.value[field], server.value[item.lossField])
+    }
+    if (!Number.isFinite(value)) return []
+    const reading = Number(value.toFixed(1))
+    return [{ ...item, field, label: pingLabel(item.field.replace('ping_', '')), value: reading, timeout: !loss && value === 0 }]
+  })
 }
-
-const visiblePingFields = computed(() => PING_FIELD_DEFS.filter(item => {
-  const value = server.value[item.field]
-  return value !== undefined && !isDisabledProbeMetric(value)
-}))
-const hasPingData = computed(() => visiblePingFields.value.length > 0)
-const visiblePingStats = computed(() => visiblePingFields.value.map(item => ({
-  ...item,
-  label: pingLabel(item.field.replace('ping_', '')),
-  value: avgPingRefs[item.field].value
-})))
-const visibleLossFields = computed(() => PING_FIELD_DEFS.filter(item => (
-  server.value[item.field] !== undefined &&
-  !isDisabledProbeMetric(server.value[item.field]) &&
-  (lossHistoryFields.value[item.lossField] || isLossValid(server.value[item.lossField]))
-)))
-const visibleLossStats = computed(() => visibleLossFields.value.map(item => ({
-  ...item,
-  field: item.lossField,
-  label: pingLabel(item.field.replace('ping_', '')),
-  value: avgLossRefs[item.lossField].value
-})).filter(item => item.value !== null))
+const visiblePingStats = computed(() => probeStats(false))
+const visibleLossStats = computed(() => probeStats(true))
 
 const trafficUsageBytes = computed(() => getTrafficUsageBytes(server.value))
 
@@ -859,7 +897,6 @@ const parseLoadAvg = (loadAvgStr) => {
 
 const isLossValid = (value) => !isDisabledProbeMetric(value) && value !== null && value !== undefined && value !== '' && !Number.isNaN(parseFloat(value))
 const formatLoss = (value) => isLossValid(value) ? `${Math.max(0, Math.min(100, parseFloat(value))).toFixed(0)}%` : ''
-const hasLossData = computed(() => visibleLossFields.value.length > 0)
 const formatPing = (value) => (value === null || value === undefined || value === '' || value === 'null') ? 'Timeout' : `${value}ms`
 
 const parseBootTimeToMs = (bootTime) => {
@@ -980,6 +1017,8 @@ const gpuFieldAccessor = (gpuId, chartKey) => (d) => {
   return gpuDetailValue(found, GPU_CHART_FIELD[chartKey])
 }
 
+const probeDatasets = () => PING_FIELD_DEFS.map(({ field, datasetIndex }) =>
+  ds(pingLabel(field.slice(5)), probeColors.value[datasetIndex], { tension: 0.3 }))
 const CHART_DEFS = [
   { key: 'cpu', ref: () => cpuChartRef.value, datasets: [ds('CPU', '#00d4aa', { fill: true })], unit: '%' },
   { key: 'gpu', ref: () => gpuChartRef.value, datasets: [], unit: '%', legend: true },
@@ -1018,8 +1057,8 @@ const CHART_DEFS = [
   { key: 'proc', ref: () => procChartRef.value, datasets: [ds('Processes', '#f778ba', { fill: true })] },
   { key: 'net', ref: () => netChartRef.value, datasets: [ds('Download', '#00d4aa', { fill: true }), ds('Upload', '#4da6ff', { fill: true })], legend: true, formatValue: (v) => formatBytes(v) + '/s', tickFormat: (v) => formatBytes(v) },
   { key: 'conn', ref: () => connChartRef.value, datasets: [ds('TCP', '#b392f0'), ds('UDP', '#f778ba')], legend: true },
-  { key: 'ping', ref: () => pingChartRef.value, datasets: ['ct', 'cu', 'cm', 'bd', 'node_1', 'node_2', 'node_3', 'node_4'].map((key, i) => ds(pingLabel(key), ['#00d4aa', '#ffb870', '#4da6ff', '#b392f0', '#ff7b72', '#79c0ff', '#7ee787', '#ffa657'][i], { tension: 0.3 })), unit: ' ms', legend: true },
-  { key: 'loss', ref: () => lossChartRef.value, datasets: ['ct', 'cu', 'cm', 'bd', 'node_1', 'node_2', 'node_3', 'node_4'].map((key, i) => ds(pingLabel(key), ['#00d4aa', '#ffb870', '#4da6ff', '#b392f0', '#ff7b72', '#79c0ff', '#7ee787', '#ffa657'][i], { tension: 0.3 })), unit: '%', legend: true },
+  { key: 'ping', ref: () => pingChartRef.value, datasets: probeDatasets(), unit: ' ms', legend: true },
+  { key: 'loss', ref: () => lossChartRef.value, datasets: probeDatasets(), unit: '%', legend: true },
   { key: 'load', ref: () => loadChartRef.value, datasets: [ds(trans.value.load1m || '1 Min', '#00d4aa', { tension: 0.3 }), ds(trans.value.load5m || '5 Min', '#ffb870', { tension: 0.3 }), ds(trans.value.load15m || '15 Min', '#4da6ff', { tension: 0.3 })], legend: true }
 ]
 
@@ -1031,11 +1070,10 @@ const syncProbeChartVisibility = () => {
     for (const item of PING_FIELD_DEFS) {
       const dataset = chart.data.datasets[item.datasetIndex]
       if (!dataset) continue
-      const value = server.value[item.field]
-      const disabled = isDisabledProbeMetric(value)
-      // 与 WSS 保持一致：字段不存在(undefined)或为 false 时不显示；
-      // null 表示超时，仍需保留在图表中，不能当作“无数据”隐藏。
-      const noReport = value === undefined
+      const disabled = disabledProbe(item)
+      // A historical range can contain measurements that are absent from the latest report.
+      const field = chartKey === 'loss' ? item.lossField : item.field
+      const noReport = probeAverages.value[field] == null
       const wasUnavailable = dataset.disabledProbe || dataset.noDataProbe
       dataset.disabledProbe = disabled
       dataset.noDataProbe = noReport
@@ -1082,8 +1120,6 @@ const getCssVar = (name, fallback) => {
   return value || fallback
 }
 
-const isLightBodyTheme = () => typeof document !== 'undefined' && document.body.classList.contains('light')
-
 const getChartThemeColors = () => ({
   axis: getCssVar('--text-muted', isLightBodyTheme() ? 'rgba(10, 14, 20, 0.8)' : 'rgba(211, 218, 227, 0.8)'),
   grid: getCssVar('--border-color', 'rgba(30, 42, 58, 0.5)'),
@@ -1119,7 +1155,8 @@ const initCharts = () => {
     return {
       responsive: true,
       maintainAspectRatio: false,
-      animation: { duration: CHART.ANIMATION_DURATION, easing: 'easeOutCubic' },
+      animation: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? false : { duration: CHART.ANIMATION_DURATION, easing: 'easeOutCubic' },
       interaction: { mode: 'index', intersect: false },
       plugins: {
         legend: {
@@ -1220,7 +1257,7 @@ const initCharts = () => {
     const ref = def.ref()
     if (!ref) continue
     const datasets = def.datasets.map(d => ({ ...d }))
-    if (def.key !== 'gpu') applyMainLine(datasets[0])
+    if (!['gpu', 'ping', 'loss'].includes(def.key)) applyMainLine(datasets[0])
     charts[def.key] = new Chart(ref.getContext('2d'), {
       type: 'line',
       data: { labels: [], datasets },
@@ -1233,6 +1270,7 @@ const initCharts = () => {
 }
 
 const updateChartsTheme = () => {
+  probeColors.value = getProbeColors()
   const chartTheme = getChartThemeColors()
 
   Chart.defaults.color = chartTheme.axis
@@ -1244,7 +1282,9 @@ const updateChartsTheme = () => {
   Object.values(charts).forEach(chart => {
     if (!chart) return
 
-    if (chart !== charts.gpu) applyMainLine(chart.data.datasets[0])
+    if (chart === charts.ping || chart === charts.loss) {
+      chart.data.datasets.forEach((dataset, index) => { dataset.borderColor = probeColors.value[index] })
+    } else if (chart !== charts.gpu) applyMainLine(chart.data.datasets[0])
     if (chart.options.plugins.legend.labels) {
       chart.options.plugins.legend.labels.color = chartTheme.axis
     }
@@ -1353,7 +1393,8 @@ const updateChartDataset = (chart, datasetIndex, dataPoints, yAccessor) => {
 
   dataset.data = processedData
   syncChartLabels(chart)
-  chart.update('none')
+  // Probe series are redrawn together after the last series is populated.
+  if (chart !== charts.ping && chart !== charts.loss) chart.update('none')
 }
 
 const percentAccessor = (usedField, totalField) => (d) => {
@@ -1410,15 +1451,12 @@ const clearDiskIoChart = () => {
 const loadAllHistory = async (hours) => {
   const request = ++historyRequest
   const revision = statusRevision
+  historyPending.value = true
   historyFailed.value = false
   try {
     const allData = await fetchAllHistory(serverId, hours, apiIndex.value)
     if (disposed || request !== historyRequest) return
     lastReportChartUpdateTime = 0
-    lossHistoryFields.value = Object.fromEntries(PING_FIELD_DEFS.map(item => [
-      item.lossField,
-      allData.some(row => isLossValid(row[item.lossField]))
-    ]))
 
     if (allData.length > 0) {
       lastReportChartUpdateTime = allData.reduce((latest, row) => {
@@ -1458,54 +1496,20 @@ const loadAllHistory = async (hours) => {
       updateChartDataset(charts.net, 1, allData, fieldAccessor('net_out_speed', true))
       updateChartDataset(charts.conn, 0, allData, fieldAccessor('tcp_conn', true))
       updateChartDataset(charts.conn, 1, allData, fieldAccessor('udp_conn', true))
-      updateChartDataset(charts.ping, 0, allData, fieldAccessor('ping_ct', true))
-      updateChartDataset(charts.ping, 1, allData, fieldAccessor('ping_cu', true))
-      updateChartDataset(charts.ping, 2, allData, fieldAccessor('ping_cm', true))
-      updateChartDataset(charts.ping, 3, allData, fieldAccessor('ping_bd', true))
-      updateChartDataset(charts.ping, 4, allData, fieldAccessor('ping_node_1', true))
-      updateChartDataset(charts.ping, 5, allData, fieldAccessor('ping_node_2', true))
-      updateChartDataset(charts.ping, 6, allData, fieldAccessor('ping_node_3', true))
-      updateChartDataset(charts.ping, 7, allData, fieldAccessor('ping_node_4', true))
-      updateChartDataset(charts.loss, 0, allData, fieldAccessor('loss_ct', true))
-      updateChartDataset(charts.loss, 1, allData, fieldAccessor('loss_cu', true))
-      updateChartDataset(charts.loss, 2, allData, fieldAccessor('loss_cm', true))
-      updateChartDataset(charts.loss, 3, allData, fieldAccessor('loss_bd', true))
-      updateChartDataset(charts.loss, 4, allData, fieldAccessor('loss_node_1', true))
-      updateChartDataset(charts.loss, 5, allData, fieldAccessor('loss_node_2', true))
-      updateChartDataset(charts.loss, 6, allData, fieldAccessor('loss_node_3', true))
-      updateChartDataset(charts.loss, 7, allData, fieldAccessor('loss_node_4', true))
-      updateLoadChart(charts.load, allData)
-
-      const avg = (arr, field, skipZero = true) => {
-        const vals = arr.map(d => parseFloat(d[field])).filter(v => !isNaN(v) && (skipZero ? v !== 0 : true))
-        return vals.length ? Math.round(vals.reduce((s, v) => s + v, 0) / vals.length) : null
+      for (const { field, lossField, datasetIndex } of PING_FIELD_DEFS) {
+        updateChartDataset(charts.ping, datasetIndex, allData, fieldAccessor(field))
+        updateChartDataset(charts.loss, datasetIndex, allData, fieldAccessor(lossField, true))
       }
-      avgPingCt.value = avg(allData, 'ping_ct')
-      avgPingCu.value = avg(allData, 'ping_cu')
-      avgPingCm.value = avg(allData, 'ping_cm')
-      avgPingBd.value = avg(allData, 'ping_bd')
-      avgPingNode1.value = avg(allData, 'ping_node_1')
-      avgPingNode2.value = avg(allData, 'ping_node_2')
-      avgPingNode3.value = avg(allData, 'ping_node_3')
-      avgPingNode4.value = avg(allData, 'ping_node_4')
-      avgLossCt.value = avg(allData, 'loss_ct', false)
-      avgLossCu.value = avg(allData, 'loss_cu', false)
-      avgLossCm.value = avg(allData, 'loss_cm', false)
-      avgLossBd.value = avg(allData, 'loss_bd', false)
-      avgLossNode1.value = avg(allData, 'loss_node_1', false)
-      avgLossNode2.value = avg(allData, 'loss_node_2', false)
-      avgLossNode3.value = avg(allData, 'loss_node_3', false)
-      avgLossNode4.value = avg(allData, 'loss_node_4', false)
-      syncProbeChartVisibility()
+      updateLoadChart(charts.load, allData)
     } else {
       for (const chart of Object.values(charts)) {
         if (!chart) continue
         chart.data.labels = []
         for (const dataset of chart.data.datasets) dataset.data = []
       }
-      for (const avg of [...Object.values(avgPingRefs), ...Object.values(avgLossRefs)]) avg.value = null
-      syncProbeChartVisibility()
     }
+    refreshProbeAverages()
+    syncProbeChartVisibility()
 
     // History and the socket start together. A slow history response may predate the last live point.
     if (canRefresh() && revision !== statusRevision && isRealtimeHistoryRange()) {
@@ -1521,15 +1525,7 @@ const loadAllHistory = async (hours) => {
     await nextTick()
 
     if (disposed || request !== historyRequest) return
-    cancelAnimationFrame(historyFrame)
-    historyFrame = requestAnimationFrame(() => {
-      if (disposed || request !== historyRequest) return
-      Object.values(charts).forEach(chart => {
-        if (!chart) return
-        chart.resize()
-        chart.update('none')
-      })
-    })
+    resizeVisibleCharts()
   } catch (e) {
     if (disposed || request !== historyRequest) return
     if (e && e.status === 401) {
@@ -1551,6 +1547,8 @@ const loadAllHistory = async (hours) => {
     currentHours.value = displayedHours
     historyFailed.value = true
     console.error('[ERROR] Load history failed:', e)
+  } finally {
+    if (!disposed && request === historyRequest) historyPending.value = false
   }
 }
 
@@ -1600,8 +1598,7 @@ const appendDataToChart = (chart, datasetIndex, timestamp, value, isPing = false
   
   dataset.data = dataset.data.filter(d => getChartTimestamp(d) >= startTime)
   syncChartLabels(chart)
-  
-  chart.update('none')
+  if (chart !== charts.ping && chart !== charts.loss) chart.update('none')
 }
 
 const STATIC_FIELDS = ['id', 'name', 'region', 'arch', 'os', 'kernel_version', 'cpu_info', 'cpu_cores', 'expire_date', 'server_group', 'traffic_limit', 'net_rx_monthly', 'net_tx_monthly', 'boot_time', 'timestamp', 'ip_v4', 'ip_v6']
@@ -1817,6 +1814,8 @@ const appendReportCharts = (data, dataTimestamp) => {
     appendProbe(charts.ping, item.field, true)
     appendProbe(charts.loss, item.lossField, false)
   }
+  refreshProbeAverages()
+  syncProbeChartVisibility()
 
   appendLoadChartData(dataTimestamp, data.load_avg)
 }
@@ -2041,6 +2040,8 @@ const init = async () => {
 }
 
 onMounted(() => {
+  // The dashboard restores its own scroll position on return.
+  window.scrollTo({ left: 0, top: 0, behavior: 'instant' })
   init()
 })
 

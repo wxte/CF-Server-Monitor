@@ -166,7 +166,7 @@ body .group-header { font:600 17px var(--kerf-sans); color:var(--text-primary); 
 body .group-header .prompt-sign { display:none }
 body .group-header .group-count { color:var(--text-muted); font:12px var(--kerf-mono) }
 body .server-card,body .host-card,body .chart-card,body .settings-section,body .modal-dialog { border:1px solid var(--border-color); border-radius:16px; background:var(--bg-card); box-shadow:none }
-body .server-card { padding:21px; overflow:visible; min-width:0 }
+body .server-card { padding:0; overflow:visible; min-width:0 }
 body .server-card:hover,body .chart-card:hover { border-color:var(--border-active); box-shadow:0 5px 20px #00000009; transform:translateY(-2px) }
 body .server-card .server-name { font:600 17px var(--kerf-sans); color:var(--text-primary) }
 body .server-card .status-label { border:0; font-weight:500; font-size:11px; padding:0; color:var(--text-secondary); letter-spacing:normal }
@@ -290,7 +290,6 @@ body .login-container { margin:auto 0 0; background:var(--bg-card); border-radiu
   body .global-stats .stat-main-value,body .global-stats .stat-main-value span { font-size:10px }
   body .global-stats .stat-main-value { display:flex; flex-wrap:wrap; gap:4px; justify-content:center }
   body .global-stats { margin-bottom:20px }
-  body .server-card { padding:17px }
   .admin-container .tabs { gap:18px }
   .admin-container .tab-btn { font-size:13px; padding:10px 0 }
   body .admin-container .kerf-summary { margin:25px 0 }
@@ -324,8 +323,6 @@ body.light :is(.kerf-dashboard,.kerf-detail) { --kerf-accent:var(--kerf-day) }
 .kerf-hero .kerf-notice { width:fit-content; max-width:100%; padding:8px 15px; margin:0 auto 17px; font-size:13px; border:1px solid var(--border-color); border-radius:12px; background:var(--bg-card-solid) }
 .kerf-compact { max-width:790px; margin:auto }
 .kerf-compact .kerf-sync { border:0; margin:0; padding:0 }
-.kerf-mini { min-width:0; flex:1; height:13px; align-self:center }
-.kerf-mini .kerf-trend { height:13px }
 .kerf-atlas .kerf-marker { pointer-events:all; cursor:pointer; fill:var(--kerf-accent); stroke:transparent; stroke-width:1.1; paint-order:stroke }
 .kerf-atlas .kerf-marker.offline { fill:var(--bg-primary); stroke:var(--accent-red); stroke-width:.28 }
 .kerf-marker[aria-pressed=true],.kerf-marker:hover { r:1.2 }

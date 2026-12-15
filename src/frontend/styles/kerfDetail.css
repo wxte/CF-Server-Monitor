@@ -3,7 +3,7 @@ body .kerf-detail .terminal-header {
   position:sticky; top:0; z-index:100; min-height:56px; padding:6px 0;
   margin:0; background:var(--bg-primary)
 }
-.kerf-detail :is(#info-panel,#time-selector,.chart-card,.chart-expand-btn) { scroll-margin-top:68px }
+.kerf-detail :is(.detail-tabs button,#info-panel,#time-selector,.chart-card,.chart-expand-btn) { scroll-margin-top:68px }
 .kerf-detail .host-card-header {
   display:grid; grid-template-columns:minmax(148px,1fr) minmax(0,3fr) minmax(148px,1fr);
   align-items:center; gap:12px; border:0; padding:36px 0 28px
@@ -52,21 +52,30 @@ body .kerf-detail .terminal-header {
   .kerf-detail .sysinfo-value.transfer-pair { font-size:11px; gap:2px 7px; letter-spacing:-.02em }
 }
 
-.kerf-detail .time-selector {
+.kerf-detail :is(.time-selector,.detail-tabs) {
   position:relative; display:grid; grid-template-columns:repeat(var(--ranges),minmax(0,1fr));
-  gap:0; width:min(100%,530px); margin:0 auto 18px; padding:4px; background:var(--bg-secondary)
+  gap:0; width:min(100%,530px); margin:0 auto 18px; padding:4px; background:var(--bg-secondary); border-radius:999px
 }
-.kerf-detail .time-selector::before {
+.kerf-detail .detail-tabs { --ranges:2; width:min(100%,196px) }
+.kerf-detail :is(.time-selector,.detail-tabs)::before {
   content:""; position:absolute; inset:4px auto 4px 4px; width:calc((100% - 8px) / var(--ranges));
   transform:translateX(calc(100% * var(--selected))); border-radius:999px; background:var(--text-primary)
 }
-.kerf-detail .time-selector .time-btn {
+.kerf-detail .time-selector .time-btn,.kerf-detail .detail-tabs button {
   position:relative; padding:0; min-width:0; min-height:32px; background:transparent;
   font:500 14px/20px var(--kerf-sans); letter-spacing:normal; transition:color .2s
 }
-.kerf-detail .time-selector .time-btn:focus-visible { outline-offset:-2px }
+.kerf-detail .detail-tabs button {
+  color:var(--text-secondary); cursor:pointer; border:0; border-radius:999px; overflow-wrap:anywhere
+}
+.kerf-detail .detail-tabs [aria-pressed=true] { color:var(--bg-primary) }
+.kerf-detail :is(.time-selector,.detail-tabs) button:focus-visible { outline:2px solid currentColor; outline-offset:-3px }
 .kerf-detail .time-btn:disabled { opacity:.62; cursor:progress }
 .kerf-detail .charts-container { margin:0; gap:18px; grid-template-columns:repeat(2,minmax(0,1fr)) }
+.kerf-detail .probe-state {
+  position:absolute; inset:0; display:grid; place-items:center; background:var(--bg-primary);
+  color:var(--text-secondary); font:13px/20px var(--kerf-sans)
+}
 .kerf-detail .chart-card {
   min-width:0; border-radius:12px; background:var(--bg-primary); transition:border-color .16s
 }
@@ -95,6 +104,7 @@ body .kerf-detail .chart-card:hover { transform:none; box-shadow:none }
   .kerf-detail .charts-container { grid-template-columns:minmax(0,1fr); gap:14px }
   .kerf-detail .chart-card .chart-card-header { padding:14px }
   .kerf-detail .time-selector .time-btn { min-height:38px; font-size:13px }
+  .kerf-detail .detail-tabs button { min-height:40px }
 }
 @media (max-width:767px) {
   .kerf-detail .node-stats {
@@ -111,12 +121,12 @@ body .kerf-detail .chart-card:hover { transform:none; box-shadow:none }
   .kerf-detail .host-card { margin-bottom:20px }
   .kerf-detail .sysinfo-label { font-size:12px; margin-bottom:3px }
   .kerf-detail .sysinfo-value { font-size:12px; line-height:18px }
-  .kerf-detail .time-selector { margin-bottom:14px }
+  .kerf-detail :is(.time-selector,.detail-tabs) { margin-bottom:14px }
 }
 @media (max-width:380px) {
   .kerf-detail .sysinfo-item { padding:10px }
   .kerf-detail .time-selector .time-btn { font-size:11.5px }
 }
 @media (prefers-reduced-motion:no-preference) {
-  .kerf-detail .time-selector::before { transition:transform .35s cubic-bezier(.34,1.2,.64,1) }
+  .kerf-detail :is(.time-selector,.detail-tabs)::before { transition:transform .35s cubic-bezier(.34,1.2,.64,1) }
 }

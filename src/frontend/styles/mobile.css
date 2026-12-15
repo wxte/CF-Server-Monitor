@@ -58,7 +58,6 @@
   .kerf-dashboard .filter-tag { min-height:36px; padding:6px 12px }
   .kerf-dashboard .stat-main-value,.kerf-dashboard .stat-main-value span { font-size:11px }
   .kerf-dashboard .server-card:hover { transform:none }
-  .kerf-dashboard .server-card .server-name { line-height:1.35 }
   .kerf-detail .time-selector { overscroll-behavior-x:contain; scrollbar-width:none; padding:3px }
   .kerf-detail .time-selector .time-btn { flex:1 1 0; min-width:0; padding-inline:1px; letter-spacing:0 }
   .kerf-detail .back-btn { min-height:42px }

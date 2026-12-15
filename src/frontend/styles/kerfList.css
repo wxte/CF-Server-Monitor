@@ -105,7 +105,23 @@ body .kerf-dashboard .terminal-header {
 .kerf-dashboard .server-card,.kerf-dashboard .table-container {
   background:var(--bg-primary); border-radius:12px; border-color:var(--border-color)
 }
-.kerf-dashboard .servers-grid { gap:16px }
+/* The two real links share one card, with a separate hit area for the probes. */
+.kerf-dashboard .servers-grid { gap:16px; --card-pad:20px }
+.kerf-dashboard .servers-grid .server-card { padding:0 }
+.kerf-dashboard .card-system {
+  display:flex; flex-direction:column; flex:1; min-width:0; padding:var(--card-pad);
+  color:inherit; text-decoration:none
+}
+.kerf-dashboard :is(.card-system,.latency-link):focus-visible { outline:2px solid var(--kerf-accent); outline-offset:-2px }
+.kerf-dashboard .latency-link:active { background:var(--bg-hover) }
+.kerf-dashboard .server-card .server-meta:not(:has(.card-meta-item,.badge)) { display:none }
+.kerf-dashboard .server-card .stat-value.unlimited { font-size:20px; line-height:16px }
+.kerf-dashboard .is-off :is(.server-name,.table-server-name) { opacity:.5 }
+.kerf-dashboard .table-latency .lines { width:170px }
+.kerf-dashboard .table-latency .no-probes { color:var(--text-muted) }
+.kerf-dashboard .table-latency:has(.lines) { padding-block:10px }
+.kerf-dashboard .server-card-network-row :is(.server-card-speed-up,.server-card-speed-down) { color:var(--text-primary) }
+.kerf-dashboard .server-card-network-row .server-card-speed-up { color:var(--text-secondary) }
 .kerf-dashboard .server-card .server-name { font-weight:500 }
 .kerf-dashboard .server-card .server-identity { gap:8px }
 .kerf-dashboard .server-card .country-os-icons { order:1 }
@@ -123,12 +139,82 @@ body .kerf-dashboard .terminal-header {
 .kerf-dashboard .terminal-table .stat-bar-container { background:var(--bg-hover); border-radius:6px; height:5px }
 .kerf-dashboard .terminal-table tr:hover td { background:var(--bg-secondary) }
 .kerf-dashboard .table-container { scrollbar-width:thin; overscroll-behavior-x:contain }
+/* Match the list's first baseline and left edge in all mobile modes. */
 @media(max-width:768px) {
-  .kerf-dashboard .servers-grid { gap:12px }
-  .kerf-dashboard .server-card .server-name { font-size:15px }
-  .kerf-dashboard .terminal-table :is(th,td):nth-child(1) { position:sticky; left:0; z-index:1; width:26px; min-width:26px; padding-inline:6px }
-  .kerf-dashboard .terminal-table :is(th,td):nth-child(2) { position:sticky; left:26px; z-index:1; padding-left:2px; box-shadow:1px 0 var(--border-color) }
+  .kerf-results {
+    --node-font:500 15px/22px var(--kerf-sans);
+    --node-gap:6px; --node-column:calc(14px + var(--node-gap));
+    --node-small:12px; --node-values:var(--node-small)/18px var(--kerf-mono)
+  }
+  .kerf-dashboard .servers-grid { --card-pad:14px; gap:12px }
+  .kerf-dashboard .server-card .server-card-header { margin-bottom:10px }
+  .kerf-dashboard .server-card .server-identity { margin-left:-8px; gap:var(--node-gap) }
+  .kerf-dashboard .server-card .server-name,.kerf-dashboard .terminal-table .table-server-name {
+    font:var(--node-font); white-space:nowrap; text-overflow:ellipsis; overflow:hidden
+  }
+  .kerf-dashboard .server-card .country-os-icons { gap:var(--node-gap) }
+  .kerf-dashboard .server-card .kerf-country { font:12px var(--kerf-mono); letter-spacing:.04em }
+  .kerf-dashboard :is(.server-card,.terminal-table) .os-icon-img { width:14px; height:14px; opacity:.5 }
+  .kerf-dashboard :is(.server-card,.terminal-table) .flag-img {
+    width:16px; height:12px; object-fit:cover; border-radius:2px;
+    box-shadow:0 0 0 1px color-mix(in srgb,var(--text-primary) 14%,transparent)
+  }
+  .kerf-dashboard .is-off .flag-img { filter:grayscale(1); opacity:.85 }
+  .kerf-dashboard .server-card .status-label { font:500 var(--node-small)/18px var(--kerf-sans) }
+  .kerf-dashboard .server-card .server-meta { margin:-7px 0 10px; padding-left:var(--node-gap); gap:4px 8px }
+  .kerf-dashboard .server-card .card-meta { gap:4px 8px }
+  .kerf-dashboard .server-card .card-meta-item { font:var(--node-values) }
+  .kerf-dashboard .server-card .card-badges { gap:4px; flex-wrap:wrap }
+  .kerf-dashboard .server-card .server-stats { margin:0; display:grid; gap:7px }
+  .kerf-dashboard .server-card .stat-row { font:var(--node-values); margin:0; gap:8px }
+  .kerf-dashboard .server-card .stat-value { min-width:54px; font-weight:500; color:var(--text-primary) }
+  .kerf-dashboard .server-card .stat-key { font-size:var(--node-small); letter-spacing:normal }
+  .kerf-dashboard .stat-content > span { white-space:nowrap }
+  .kerf-dashboard .stat-content .net-up { color:var(--text-secondary) }
+  .kerf-dashboard .server-card-ring-divider { display:none }
+  .kerf-dashboard .server-card-ring-metrics { gap:10px; padding-top:4px }
+  .kerf-dashboard .server-card .metric-ring-chart { max-width:100px; --ring-card-percent-size:19px }
+  .kerf-dashboard .server-card .metric-ring-center { font-weight:500; font-variant-numeric:tabular-nums }
+  .kerf-dashboard .server-card .metric-ring-center-memory { font-size:13px }
+  .kerf-dashboard .server-card .metric-ring-label { margin-top:6px; font:500 12px/18px var(--kerf-sans) }
+  .kerf-dashboard .server-card .metric-ring-subtext { font:11px/16px var(--kerf-sans); text-align:center; margin:0; text-wrap:balance; overflow-wrap:anywhere }
+  .kerf-dashboard .server-card .server-card-network-panel {
+    margin-top:12px; padding:0; background:none; border:0; box-shadow:none
+  }
+  .kerf-dashboard .server-card .server-card-network-row { padding:0; border:0; gap:8px }
+  .kerf-dashboard .server-card .server-card-network-row + .server-card-network-row { margin-top:7px }
+  .kerf-dashboard .server-card-network-row .server-card-network-label,
+  .kerf-dashboard .server-card-limit-header > span:first-child { font:var(--node-small)/18px var(--kerf-sans); flex:none; max-width:42%; overflow-wrap:anywhere }
+  .kerf-dashboard .server-card .server-card-network-values,.kerf-dashboard .server-card .server-card-limit-header {
+    font:var(--node-values); gap:2px 8px; text-align:right; color:var(--text-primary)
+  }
+  .kerf-dashboard .server-card .server-card-limit-header { margin-bottom:6px }
+  .kerf-dashboard .terminal-table :is(th,td) { padding-inline:6px; font-size:12px; line-height:18px }
+  .kerf-dashboard .terminal-table td { font:var(--node-values) }
+  .kerf-dashboard .terminal-table :is(th,td):first-child:not([colspan]) {
+    position:sticky; left:0; z-index:1; width:var(--node-column); min-width:var(--node-column);
+    text-align:left; padding:0 var(--node-gap) 0 6px
+  }
+  .kerf-dashboard .terminal-table :is(th,td):nth-child(2) {
+    position:sticky; left:var(--node-column); z-index:1; padding-left:0; padding-right:10px; box-shadow:1px 0 var(--border-color)
+  }
   .kerf-dashboard .terminal-table .table-server-name { max-width:28vw }
+  .kerf-dashboard .terminal-table .table-latency { padding-inline:12px }
+  .kerf-dashboard .terminal-table thead .latency-heading { padding-left:12px }
+  .kerf-dashboard .terminal-table:has(.latency-heading) tr[data-kerf-node] { height:73px }
+  .kerf-dashboard .terminal-table .table-latency .lines { width:132px }
+  .kerf-dashboard .terminal-table .table-system-info { font:12px/18px var(--kerf-sans); vertical-align:middle }
+}
+@media(max-width:400px) {
+  .kerf-results { --node-small:11px }
+  .kerf-dashboard .terminal-table .table-latency .lines { width:112px }
+}
+@media(max-width:380px) {
+  .kerf-results { --node-gap:4px }
+}
+@media(max-width:359px) {
+  .kerf-dashboard .terminal-table .table-latency .lines { width:78px }
+  .kerf-dashboard .server-card .metric-ring-center-memory { font-size:11px }
 }
 @media (min-width:769px) {
   html:has(.kerf-dashboard,.kerf-detail,.kerf-admin-page) { scrollbar-gutter:stable }
