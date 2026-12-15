@@ -1,6 +1,8 @@
 <div align="center">
 
-# CF-Server-Monitor
+# Kerf Status · CF-Server-Monitor
+
+本站使用 Kerf 定制前后台。部署前请先看 [双模式部署与配置](KERF.md)，生产分支选择 `custom`。
 
 基于 Cloudflare Workers、D1 和 Durable Objects 的轻量级多服务器监控面板。
 
@@ -45,7 +47,6 @@ CF-Server-Monitor 是一个部署在 Cloudflare Workers 上的服务器监控系
 - [项目结构](#项目结构)
 - [常见问题](#常见问题)
 - [界面预览](#界面预览)
-- [支持项目](#支持项目)
 
 ## 对比优势
 
@@ -850,16 +851,6 @@ echo <CF_CDN_IP> <你的探针域名> | sudo tee -a /etc/hosts
 - Telegram 群组：<https://t.me/cfServerMonitor>
 - 在线演示：<https://demo.huilang.me/>
 
-## 支持项目
-
-如果这个项目对你有帮助，欢迎通过以下方式支持后续维护。
-
-<p>
-  <img src="./donate/wechat-reward.jpg" alt="微信赞赏码" width="215">
-</p>
-
-- 微信赞赏：扫码支持
-
 ## 致谢
 
 - [CF-Server-Monitor-Pro](https://github.com/a63414262/CF-Server-Monitor-Pro)
@@ -869,7 +860,6 @@ echo <CF_CDN_IP> <你的探针域名> | sudo tee -a /etc/hosts
 - [Chart.js](https://www.chartjs.org/)
 - [Leaflet](https://leafletjs.com/)
 - 感谢 [NodeSeek](https://www.nodeseek.com/post-763025-1) 和 [LINUX DO](https://linux.do/) 社区的支持与推广
-- [Hong Kong Chauffeur](https://hkchauffeur.com/)
 
 ## 许可证
 

@@ -1,6 +1,8 @@
 <div align="center">
 
-# CF-Server-Monitor
+# Kerf Status · CF-Server-Monitor
+
+Kerf edition. See [deployment notes](KERF.md) and select the production branch `custom`.
 
 A lightweight multi-server monitoring dashboard built on Cloudflare Workers, D1, and Durable Objects.
 
@@ -45,7 +47,6 @@ Security is stricter by design: the Agent only reports metrics one way, does not
 - [Project Structure](#project-structure)
 - [FAQ](#faq)
 - [Screenshots](#screenshots)
-- [Support](#support)
 
 ## Why CF-Server-Monitor
 
@@ -851,16 +852,6 @@ The frontend may display Hong Kong, Macao, Taiwan, and country/region informatio
 - Telegram group: <https://t.me/cfServerMonitor>
 - Live demo: <https://demo.huilang.me/>
 
-## Support
-
-If this project is helpful to you, you can support future maintenance through the options below.
-
-<p>
-  <img src="./donate/wechat-reward.jpg" alt="WeChat appreciation code" width="215">
-</p>
-
-- WeChat appreciation: scan the QR code
-
 ## Credits
 
 - [CF-Server-Monitor-Pro](https://github.com/a63414262/CF-Server-Monitor-Pro)
@@ -870,7 +861,6 @@ If this project is helpful to you, you can support future maintenance through th
 - [Chart.js](https://www.chartjs.org/)
 - [Leaflet](https://leafletjs.com/)
 - Thanks to the [NodeSeek](https://www.nodeseek.com/post-763025-1) and [LINUX DO](https://linux.do/) communities for support and promotion
-- [Hong Kong Chauffeur](https://hkchauffeur.com/)
 
 ## License
 

@@ -12,6 +12,7 @@ const TURNSTILE_VERIFIED_KEY = STORAGE.TURNSTILE_VERIFIED
 // 启动路径等关键请求的超时时长，需通过 options.timeoutMs 显式启用；
 // 未启用的请求（如 /updateDatabase、长历史查询）保持无超时，避免误伤合法慢接口
 export const DEFAULT_REQUEST_TIMEOUT_MS = 15_000
+export const DASHBOARD_TIMEOUT_MS = 5_000
 
 const getAdminPath = () => {
   return '/admin'
@@ -35,9 +36,7 @@ const createHeaders = (includeAuth = true, includeTurnstile = true, baseUrl = nu
     includeTurnstileToken = includeTurnstile,
     includeTurnstileVerified = true
   } = options
-  const headers = {
-    'Content-Type': 'application/json'
-  }
+  const headers = {}
   
   if (includeAuth) {
     const token = localStorage.getItem(STORAGE.JWT_TOKEN)
@@ -102,6 +101,7 @@ const handleResponse = async (res, options = {}) => {
         }
       }
     } catch (e) {
+      if (e.name === 'AbortError') throw e
       // ignore
     }
     return { error: errorMessage, code: errorCode, status: res.status, message: errorMessageKey }
@@ -115,18 +115,20 @@ const handleResponse = async (res, options = {}) => {
     }
     return { data, status: res.status }
   } catch (e) {
+    if (e.name === 'AbortError') throw e
     return { data: null, status: res.status }
   }
 }
 
-const doFetch = async (url, init, timeoutMs = null) => {
+const doFetch = async (url, init, timeoutMs, options) => {
   if (!timeoutMs) {
-    return fetch(url, init)
+    return handleResponse(await fetch(url, init), options)
   }
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
-    return await fetch(url, { ...init, signal: controller.signal })
+    const response = await fetch(url, { ...init, signal: controller.signal })
+    return await handleResponse(response, options)
   } finally {
     clearTimeout(timer)
   }
@@ -135,16 +137,17 @@ const doFetch = async (url, init, timeoutMs = null) => {
 const request = async (method, url, body, options = {}) => {
   const { includeAuth = true, includeTurnstile = true, autoRedirect = true, baseUrl = null, timeoutMs = null } = options
   const headers = createHeaders(includeAuth, includeTurnstile, baseUrl, options)
+  if (body != null) headers['Content-Type'] = 'application/json'
   const base = baseUrl || getApiBases()[0]
 
   try {
-    const res = await doFetch(`${base}${url}`, {
+    const result = await doFetch(`${base}${url}`, {
       method,
       headers,
       body: body != null ? JSON.stringify(body) : undefined,
       credentials: 'include'
-    }, timeoutMs)
-    return { ...(await handleResponse(res, { autoRedirect, baseUrl: base })), baseUrl: base }
+    }, timeoutMs, { autoRedirect, baseUrl: base })
+    return { ...result, baseUrl: base }
   } catch (e) {
     if (e.name === 'AbortError') {
       return { error: 'timeout', status: 0, baseUrl: base, timeout: true }
@@ -157,14 +160,14 @@ const fetchWithBase = async (baseUrl, url, options, method = 'GET', body = null)
   const { includeAuth = true, includeTurnstile = true, autoRedirect = true, timeoutMs = null } = options
   const headers = createHeaders(includeAuth, includeTurnstile, baseUrl, options)
 
+  if (body != null) headers['Content-Type'] = 'application/json'
   try {
-    const res = await doFetch(`${baseUrl}${url}`, {
+    const result = await doFetch(`${baseUrl}${url}`, {
       method,
       headers,
       body,
       credentials: 'include'
-    }, timeoutMs)
-    const result = await handleResponse(res, { autoRedirect, baseUrl })
+    }, timeoutMs, { autoRedirect, baseUrl })
     return { ...result, baseUrl }
   } catch (e) {
     if (e.name === 'AbortError') {

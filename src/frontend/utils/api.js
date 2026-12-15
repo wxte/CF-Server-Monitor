@@ -1,4 +1,4 @@
-import { http } from './http'
+import { http, DASHBOARD_TIMEOUT_MS } from './http'
 import { getApiBases, getWsBase, hasMultipleApiBases, getTitle } from './config'
 import { DEFAULT_SITE_TITLE, FRONTEND_WS_TIMEOUT_MINUTES_MAX, LATENCY_WINDOW, STORAGE } from './constants'
 import { ref } from 'vue'
@@ -284,8 +284,29 @@ export const isServerOnline = (server, now = Date.now()) => {
   return lastUpdated && (now - lastUpdated) < TIME.ONLINE_THRESHOLD_MS
 }
 
-export const fetchServersAll = async () => {
-  const results = await http.getAll('/api/servers')
+// Prefetch only anonymous data. Never consume credentials or trigger a redirect
+// while the site's access policy is still loading.
+export const prefetchPublicServers = async () => {
+  const baseUrl = getApiBases()[0]
+  try {
+    const res = await fetch(baseUrl + '/api/servers', {
+      credentials: 'omit', signal: AbortSignal.timeout(DASHBOARD_TIMEOUT_MS)
+    })
+    if (res.ok) return { data: await res.json(), baseUrl }
+    if (res.status >= 500) return { error: 'Server error', baseUrl }
+  } catch { return { error: 'Network error', baseUrl } }
+  return null
+}
+
+const hasServerData = result => !result.error &&
+  (Array.isArray(result.data?.servers) || !!result.data?.latestMetricsMap)
+
+export const fetchServersAll = async (prefetch = null) => {
+  const first = await prefetch
+  const results = first
+    ? [first]
+    : await http.getAll('/api/servers', { timeoutMs: DASHBOARD_TIMEOUT_MS })
+  if (!results.some(hasServerData)) throw new Error('Server list unavailable')
   const multiSite = hasMultipleApiBases()
   const localTitle = getTitle() || DEFAULT_SITE_TITLE
 
@@ -371,13 +392,16 @@ export const fetchServersAllWithProgress = async (onResult) => {
   const mergedData = createEmptyMergedData()
   mergedData.sysConfig.site_title = multiSite ? localTitle : DEFAULT_SITE_TITLE
 
-  let corsErrorSites = []
+  const corsErrorSites = []
+  let received = 0
 
   await http.getAllWithProgress('/api/servers', (result) => {
+    if (hasServerData(result)) received++
     mergeSiteResult(mergedData, result, multiSite, localTitle)
     if (result.corsError && !corsErrorSites.includes(result.baseUrl)) corsErrorSites.push(result.baseUrl)
-    onResult({ ...mergedData, corsErrorSites })
-  })
+    onResult({ ...mergedData, corsErrorSites, received })
+  }, { timeoutMs: DASHBOARD_TIMEOUT_MS })
+  if (!received) throw new Error('Server lists unavailable')
 
   return mergedData
 }

@@ -10,7 +10,7 @@
     </div>
 
     <div class="toolbar">
-      <input type="text" v-model="newServerName" class="toolbar-input" :placeholder="'> ' + trans.serverName + '...'">
+      <input type="text" v-model="newServerName" class="toolbar-input" :placeholder="trans.serverName">
       <div class="toolbar-select-wrapper">
         <select v-model="selectedServerGroup" class="toolbar-select">
           <option v-for="group in serverGroupOptions" :key="group.value" :value="group.value">{{ group.label }}</option>
@@ -26,14 +26,14 @@
         <button v-if="newServerGroup" @click="newServerGroup = ''" class="toolbar-select-clear" aria-label="Clear">✕</button>
       </div>
       <button @click="$emit('add-server')" class="btn btn-primary">+ {{ trans.addServer }}</button>
-      <button @click="$emit('auto-discovery-cmd')" class="btn">🤖 {{ trans.autoAdd }}</button>
+      <button @click="$emit('auto-discovery-cmd')" class="btn">{{ trans.autoAdd }}</button>
     </div>
 
     <div class="batch-actions">
-      <button @click="$emit('batch-edit')" class="btn btn-blue" :disabled="selectedServers.length === 0">✏️ {{ trans.batchEdit }}</button>
-      <button @click="$emit('batch-delete')" class="btn btn-red">🗑 {{ trans.batchDelete }}</button>
-      <button @click="$emit('toggle-select-all')" class="btn">☐ {{ trans.toggleAll }}</button>
-      <button @click="$emit('refresh-cache')" class="btn" :disabled="cacheRefreshing">{{ cacheRefreshing ? '⏳' : '🔄' }} {{ trans.refreshCache }}</button>
+      <button @click="$emit('batch-edit')" class="btn btn-blue" :disabled="selectedServers.length === 0">{{ trans.batchEdit }}</button>
+      <button @click="$emit('batch-delete')" class="btn btn-red">{{ trans.batchDelete }}</button>
+      <button @click="$emit('toggle-select-all')" class="btn">{{ trans.toggleAll }}</button>
+      <button @click="$emit('refresh-cache')" class="btn" :disabled="cacheRefreshing">{{ cacheRefreshing ? trans.loading : trans.refreshCache }}</button>
     </div>
 
     <div class="table-wrapper">
@@ -158,9 +158,9 @@
             <td>
               <div class="action-group">
                 <div class="action-btns">
-                  <button @click="$emit('copy-cmd', server.id)" class="btn btn-icon btn-green" :aria-label="trans.copy">{{ copiedServerId === server.id ? '✅' : '📋' }}</button>
-                  <button @click="$emit('edit', server)" class="btn btn-icon btn-blue" :aria-label="trans.edit">✏️</button>
-                  <button @click="$emit('delete', server.id)" class="btn btn-icon btn-red" :aria-label="trans.delete">🗑️</button>
+                  <button @click="$emit('copy-cmd', server.id)" class="btn btn-icon btn-green" :aria-label="trans.copy"><svg viewBox="0 0 24 24"><path v-if="copiedServerId === server.id" d="m4 12 5 5L20 6"/><path v-else d="M9 8h11v13H9zM15 5V3H4v13h2"/></svg></button>
+                  <button @click="$emit('edit', server)" class="btn btn-icon btn-blue" :aria-label="trans.edit"><svg viewBox="0 0 24 24"><path d="m4 16 13-13 4 4L8 20l-5 1zM14 6l4 4"/></svg></button>
+                  <button @click="$emit('delete', server.id)" class="btn btn-icon btn-red" :aria-label="trans.delete"><svg viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg></button>
                 </div>
               </div>
             </td>

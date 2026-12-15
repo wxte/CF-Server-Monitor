@@ -23,7 +23,7 @@
     />
 
     <div v-else class="container admin-container" id="admin-content">
-      <TerminalHeader :title="trans.adminPanel" />
+      <TerminalHeader :title="settings.site_title || appConfig.site_title || undefined" />
       <div v-if="adminSiteLoading" class="admin-loading-overlay">
         <div class="loading-content">
           <div class="loading-spinner"></div>
@@ -31,13 +31,13 @@
         </div>
       </div>
 
-      <div class="main-panel">
+      <div class="main-panel kerf-summary">
         <div class="panel-header">
           <div class="panel-title">
-            <span class="prompt">$</span> {{ trans.sudoStatus }}
+            <small>WORKSPACE</small><h1>{{ trans.adminPanel }}</h1>
           </div>
           <div class="header-actions">
-            <button @click="refreshServers" class="btn" :disabled="adminSiteLoading">↻ {{ trans.refresh }}</button>
+            <button @click="refreshServers" class="btn" :disabled="adminSiteLoading">{{ trans.refresh }}</button>
             <select
               v-if="isMultipleMode"
               v-model.number="selectedApiIndex"
@@ -54,7 +54,7 @@
               </option>
             </select>
             <HelpTooltip v-if="isMultipleMode" :text="trans.apiEndpoint" />
-            <button @click="logout" class="btn btn-red">🚪 {{ trans.logout }}</button>
+            <button @click="logout" class="btn btn-red">{{ trans.logout }}</button>
           </div>
         </div>
 
@@ -79,7 +79,7 @@
       </div>
 
       <div class="main-panel">
-        <div class="tabs">
+        <nav class="tabs" :aria-label="trans.adminPanel">
           <button
             class="tab-btn"
             :class="{ active: activeTab === 'servers' }"
@@ -100,12 +100,7 @@
             :class="{ active: activeTab === 'themeStore' }"
             @click="activeTab = 'themeStore'"
           >{{ trans.themeStore }}</button>
-          <button
-            class="tab-btn"
-            :class="{ active: activeTab === 'donation' }"
-            @click="activeTab = 'donation'"
-          >{{ trans.donation }}</button>
-        </div>
+        </nav>
 
         <ServerTable
           v-model:new-server-name="newServerName"
@@ -183,10 +178,6 @@
           @alert-message="alertMessage = $event"
         />
 
-        <DonationPanel
-          :trans="trans"
-          :active-tab="activeTab"
-        />
       </div>
 
       <EditServerModal
@@ -621,7 +612,6 @@ import ServerTable from './components/ServerTable.vue'
 import SettingsPanel from './components/SettingsPanel.vue'
 import DatabasePanel from './components/DatabasePanel.vue'
 import ThemeStorePanel from './components/ThemeStorePanel.vue'
-import DonationPanel from './components/DonationPanel.vue'
 import EditServerModal from './components/EditServerModal.vue'
 import BatchEditServersModal from './components/BatchEditServersModal.vue'
 import DeleteServerModal from './components/DeleteServerModal.vue'

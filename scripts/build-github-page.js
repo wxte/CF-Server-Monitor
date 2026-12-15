@@ -30,6 +30,9 @@ if (fs.existsSync(envPath)) {
 }
 
 const apiBase = parseCspOrigins(process.env.API_BASE || '');
+if (process.argv.includes('--vercel') && !apiBase.length) {
+  throw new Error('Set API_BASE to the Worker HTTPS origin before deploying to Vercel.');
+}
 const title = process.env.TITLE || '';
 const backgroundImage = process.env.BACKGROUND_IMAGE || '';
 

@@ -1,31 +1,49 @@
 <template>
-  <div class="container" :class="{ 'mikus-dashboard': isMikusTheme }">
+  <div class="container kerf-dashboard" :class="{ 'mikus-dashboard': isMikusTheme }">
     <TerminalHeader :title="sysConfig.site_title || DEFAULT_SITE_TITLE" />
     
-    <div v-if="isLoading" class="loading-state" :class="{ 'mikus-loading-state': isMikusTheme }">
-      <template v-if="isMikusTheme">
-        <div class="mikus-loading-inner">
-          <img class="mikus-loading-gif" :src="mikusAsset('loli.gif')" alt="Loading">
-          <div class="mikus-loading-brand">
-            <img class="mikus-loading-logo" :src="mikusAsset('miku.png')" alt="">
-            <span>{{ sysConfig.site_title || 'CF Server Monitor' }}</span>
-          </div>
-          <div class="mikus-loading-progress" aria-hidden="true">
-            <div class="mikus-loading-progress-fill"></div>
-          </div>
-          <div class="mikus-loading-status">$ {{ trans.loading }}</div>
-        </div>
+    <div v-if="isLoading || (loadFailed && !lastSync)" class="kerf-wait" role="status">
+      <h1>{{ sysConfig.site_title }}</h1>
+      <div v-if="snapshot && now - snapshot.at < 300000" class="kerf-snapshot">
+        <span>{{ trans.kerfSnapshot }} · {{ new Date(snapshot.at).toLocaleTimeString() }}</span>
+        <strong>{{ snapshot.online }} {{ trans.online }} · {{ snapshot.offline }} {{ trans.offline }}</strong>
+      </div>
+      <template v-if="loadFailed">
+        <p>{{ trans.kerfRetry }}</p>
+        <button type="button" class="btn btn-primary" :disabled="refreshing" @click="refreshData">{{ trans.refresh }}</button>
       </template>
-      <template v-else>
-        <div class="loading-spinner"></div>
-        <div class="loading-text">$ {{ trans.loading }}</div>
-      </template>
+      <div v-else class="loading-state" :class="{ 'mikus-loading-state': isMikusTheme }">
+        <template v-if="isMikusTheme">
+          <div class="mikus-loading-inner">
+            <img class="mikus-loading-gif" :src="mikusAsset('loli.gif')" alt="Loading">
+            <div class="mikus-loading-brand">
+              <img class="mikus-loading-logo" :src="mikusAsset('miku.png')" alt="">
+              <span>{{ sysConfig.site_title || 'Kerf Status' }}</span>
+            </div>
+            <div class="mikus-loading-progress" aria-hidden="true">
+              <div class="mikus-loading-progress-fill"></div>
+            </div>
+            <div class="mikus-loading-status">$ {{ trans.loading }}</div>
+          </div>
+        </template>
+        <template v-else>
+          <div class="loading-spinner"></div>
+          <div class="loading-text">$ {{ trans.loading }}</div>
+        </template>
+      </div>
     </div>
-
     <template v-else>
+    <KerfOverview :servers="servers" :title="sysConfig.site_title" :stats="stats" :filter="currentFilter"
+      :live="liveConnected" :busy="refreshing" :failed="loadFailed" :at="lastSync" :link="getServerLink"
+      :paused="showLiveTimeoutModal || liveConnectionClosedByUser" :polling="polling"
+      @region="setFilter" @refresh="refreshData" />
+
+    <div class="kerf-section" id="nodes">
+      <h2>{{ trans.kerfNodes }}</h2>
+      <p>{{ trans.servers }} {{ filteredServers.length }} · {{ trans.group }} {{ groupedServers.length }}</p>
+    </div>
     <div class="nav-area">
       <div class="header-row">
-        <div class="site-title">$ {{ sysConfig.site_title || DEFAULT_SITE_TITLE }}</div>
         <div class="controls-group">
           <div class="view-toggle">
             <button
@@ -51,7 +69,7 @@
           </div>
         </div>
       </div>
-      <div class="filter-wrap" ref="filterWrap">
+      <div v-show="filterOptionEntries.length" class="filter-wrap" ref="filterWrap">
         <div class="filter-bar" id="ajax-filters">
           <button
             v-for="item in visibleFilterOptions"
@@ -372,6 +390,8 @@
 <script setup>
 import { ref, computed, inject, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import KerfOverview from '../components/KerfOverview.vue'
+import { dashboardSnapshot, nextRefreshDelay } from '../utils/dashboardSnapshot.js'
 import TerminalHeader from '../components/TerminalHeader.vue'
 import ServerBarCard from '../components/ServerBarCard.vue'
 import ServerRingCard from '../components/ServerRingCard.vue'
@@ -404,6 +424,19 @@ const servers = ref([])
 const stats = ref({ total: '-', online: 0, offline: 0, globalNetRx: 0, globalNetTx: 0, globalSpeedIn: 0, globalSpeedOut: 0 })
 const unknownStats = ref(0)
 const appConfig = inject('appConfig', null)
+const takeServerPrefetch = inject('takeServerPrefetch', () => null)
+const summary = dashboardSnapshot(appConfig, getApiBases(), localStorage)
+const snapshot = summary.read()
+const lastSync = ref(0)
+const refreshing = ref(false)
+const loadFailed = ref(false)
+const polling = ref(false)
+const liveConnectionClosedByUser = ref(false)
+let disposed = false
+let failures = 0
+let ratesRequested = false
+let refreshTimer = null
+let subscribedIds = ''
 const sysConfig = ref({
   show_price: true,
   show_expire: true,
@@ -831,6 +864,11 @@ const queueLiveMessage = (msg, { replayCachedReport = false } = {}) => {
   const messageReportTs = normalizeMetricTimestamp(msg.ts, Date.now())
 
   const updates = Array.isArray(msg.updates) ? msg.updates : []
+  if (!replayCachedReport && updates.length) {
+    lastSync.value = Date.now()
+    loadFailed.value = false
+    failures = 0
+  }
 
   for (const update of updates) {
     if (!update || !update.serverId) continue
@@ -987,96 +1025,107 @@ const loadDashboardConfig = async () => {
   }
 }
 
-const refreshData = async () => {
-  const bases = getApiBases()
-  const isMultiSite = bases.length > 1
-  playbackBuffers.clear()
+const canAutoRefresh = () => !disposed && !document.hidden &&
+  !showLiveTimeoutModal.value && !liveConnectionClosedByUser.value
 
-  if (isMultiSite) {
-    sitesRemaining.value = bases.length
-    hasCorsError.value = null
-
-    try {
-      const data = await fetchServersAllWithProgress((data) => {
-        const rawServers = Array.isArray(data.servers)
-          ? data.servers
-          : Object.entries(data.latestMetricsMap || {}).map(([id, metrics]) => ({ id, ...metrics }))
-
-        servers.value = mergeServersIntoList(rawServers)
-        recomputeStats(now.value)
-
-        sysConfig.value = {
-          show_price: data.sysConfig?.show_price ?? true,
-          show_expire: data.sysConfig?.show_expire ?? true,
-          show_tf: data.sysConfig?.show_tf ?? true,
-          show_three_net_details: data.sysConfig?.show_three_net_details ?? false,
-          custom_ct_name: data.sysConfig?.custom_ct_name || sysConfig.value.custom_ct_name,
-          custom_cu_name: data.sysConfig?.custom_cu_name || sysConfig.value.custom_cu_name,
-          custom_cm_name: data.sysConfig?.custom_cm_name || sysConfig.value.custom_cm_name,
-          custom_bd_name: data.sysConfig?.custom_bd_name || sysConfig.value.custom_bd_name,
-          node_1_name: data.sysConfig?.node_1_name || sysConfig.value.node_1_name,
-          node_2_name: data.sysConfig?.node_2_name || sysConfig.value.node_2_name,
-          node_3_name: data.sysConfig?.node_3_name || sysConfig.value.node_3_name,
-          node_4_name: data.sysConfig?.node_4_name || sysConfig.value.node_4_name,
-          frontend_ws_timeout_minutes: sysConfig.value.frontend_ws_timeout_minutes,
-          display_mode: normalizeDisplayMode(data.sysConfig?.display_mode),
-          site_title: sysConfig.value.site_title || DEFAULT_SITE_TITLE,
-          theme_options: sysConfig.value.theme_options,
-          latency_window: data.sysConfig?.latency_window || sysConfig.value.latency_window
-        }
-
-        if (data.corsErrorSites?.length && !hasCorsError.value) hasCorsError.value = [...data.corsErrorSites]
-        if (isLoading.value) isLoading.value = false
-        drawMarkers()
-        sitesRemaining.value = Math.max(0, sitesRemaining.value - 1)
-      })
-      replayLatestReportUpdates(data)
-    } catch (e) {
-      console.log('[INFO] Multi-site refresh error:', e)
-    }
-
-    isLoading.value = false
+function scheduleFallback() {
+  if (!canAutoRefresh() || (liveConnected.value && !loadFailed.value)) {
+    clearTimeout(refreshTimer)
+    refreshTimer = null
+    polling.value = false
     return
   }
+  // Repeated socket errors must not postpone a pending HTTP refresh.
+  if (refreshTimer !== null) return
+  refreshTimer = setTimeout(() => {
+    refreshTimer = null
+    if (!canAutoRefresh()) return
+    polling.value = true
+    refreshData()
+  }, nextRefreshDelay(failures, lastSync.value))
+}
 
-  // Single-site fallback
+function displayData(data) {
+  now.value = Date.now()
+  servers.value = mergeServersIntoList(data.servers)
+  recomputeStats(now.value)
+  sysConfig.value = {
+    show_price: data.sysConfig?.show_price ?? true,
+    show_expire: data.sysConfig?.show_expire ?? true,
+    show_tf: data.sysConfig?.show_tf ?? true,
+    show_three_net_details: data.sysConfig?.show_three_net_details ?? false,
+    custom_ct_name: data.sysConfig?.custom_ct_name || sysConfig.value.custom_ct_name,
+    custom_cu_name: data.sysConfig?.custom_cu_name || sysConfig.value.custom_cu_name,
+    custom_cm_name: data.sysConfig?.custom_cm_name || sysConfig.value.custom_cm_name,
+    custom_bd_name: data.sysConfig?.custom_bd_name || sysConfig.value.custom_bd_name,
+    node_1_name: data.sysConfig?.node_1_name || sysConfig.value.node_1_name,
+    node_2_name: data.sysConfig?.node_2_name || sysConfig.value.node_2_name,
+    node_3_name: data.sysConfig?.node_3_name || sysConfig.value.node_3_name,
+    node_4_name: data.sysConfig?.node_4_name || sysConfig.value.node_4_name,
+    frontend_ws_timeout_minutes: sysConfig.value.frontend_ws_timeout_minutes,
+    display_mode: normalizeDisplayMode(data.sysConfig?.display_mode),
+    site_title: sysConfig.value.site_title || DEFAULT_SITE_TITLE,
+    theme_options: sysConfig.value.theme_options,
+    latency_window: data.sysConfig?.latency_window || sysConfig.value.latency_window
+  }
+
+  lastSync.value = now.value
+  loadFailed.value = false
+  isLoading.value = false
+  drawMarkers()
+}
+
+async function refreshData() {
+  if (refreshing.value || disposed) return
+  refreshing.value = true
+  clearTimeout(refreshTimer)
+  refreshTimer = null
+  const bases = getApiBases()
+  const multi = bases.length > 1
   try {
-    const data = await fetchServersAll()
-    if (!data) return
-
-    const rawServers = Array.isArray(data.servers)
-      ? data.servers
-      : Object.entries(data.latestMetricsMap || {}).map(([id, metrics]) => ({ id, ...metrics }))
-
-    servers.value = mergeServersIntoList(rawServers)
-    replayLatestReportUpdates(data)
-    recomputeStats(now.value)
-
-    sysConfig.value = {
-      show_price: data.sysConfig?.show_price ?? true,
-      show_expire: data.sysConfig?.show_expire ?? true,
-      show_tf: data.sysConfig?.show_tf ?? true,
-      show_three_net_details: data.sysConfig?.show_three_net_details ?? false,
-      custom_ct_name: data.sysConfig?.custom_ct_name || sysConfig.value.custom_ct_name,
-      custom_cu_name: data.sysConfig?.custom_cu_name || sysConfig.value.custom_cu_name,
-      custom_cm_name: data.sysConfig?.custom_cm_name || sysConfig.value.custom_cm_name,
-      custom_bd_name: data.sysConfig?.custom_bd_name || sysConfig.value.custom_bd_name,
-      node_1_name: data.sysConfig?.node_1_name || sysConfig.value.node_1_name,
-      node_2_name: data.sysConfig?.node_2_name || sysConfig.value.node_2_name,
-      node_3_name: data.sysConfig?.node_3_name || sysConfig.value.node_3_name,
-      node_4_name: data.sysConfig?.node_4_name || sysConfig.value.node_4_name,
-      frontend_ws_timeout_minutes: sysConfig.value.frontend_ws_timeout_minutes,
-      display_mode: normalizeDisplayMode(data.sysConfig?.display_mode),
-      site_title: sysConfig.value.site_title || DEFAULT_SITE_TITLE,
-      theme_options: sysConfig.value.theme_options,
-      latency_window: data.sysConfig?.latency_window || sysConfig.value.latency_window
+    let data
+    if (multi) {
+      sitesRemaining.value = bases.length
+      data = await fetchServersAllWithProgress(partial => {
+        if (disposed) return
+        sitesRemaining.value--
+        if (partial.received) displayData(partial)
+        if (partial.corsErrorSites.length && !hasCorsError.value) hasCorsError.value = [...partial.corsErrorSites]
+      })
+    } else {
+      data = await fetchServersAll(takeServerPrefetch())
+      if (disposed) return
+      displayData(data)
+      summary.save(stats.value, lastSync.value)
     }
-
-    drawMarkers()
+    if (disposed) return
+    if (failures) {
+      await nextTick()
+      if (disposed) return
+      scheduleFilterMeasurement()
+      if (currentView.value === 'map' && !mapInitialized.value) switchView('map')
+    }
+    if (sysConfig.value.show_price && !ratesRequested) {
+      ratesRequested = true
+      loadFinanceRates()
+    }
+    failures = 0
+    playbackBuffers.clear()
+    replayLatestReportUpdates(data)
+    const ids = JSON.stringify(servers.value.map(s => [s.source, s.id]))
+    if (canAutoRefresh() && (ids !== subscribedIds || !liveSockets.length)) {
+      subscribedIds = ids
+      startLiveSocket()
+    }
+  } catch {
+    if (disposed) return
+    failures++
+    loadFailed.value = true
     isLoading.value = false
-  } catch (e) {
-    console.log('[INFO] Full refresh pending...', e)
-    isLoading.value = false
+  } finally {
+    refreshing.value = false
+    sitesRemaining.value = 0
+    scheduleFallback()
   }
 }
 
@@ -1085,11 +1134,12 @@ const refreshData = async () => {
 //   - 订阅 "all"，收到任何服务器的更新都会合并对应 server 的指标
 // -------------------------------------------------------------------------
 let liveSockets = []
-let liveConnectionClosedByUser = false
 let themeObserver = null
 let timeUpdateInterval = null
 
 const stopLiveSockets = () => {
+  clearTimeout(refreshTimer)
+  refreshTimer = null
   if (liveSockets.length === 0) return
   liveSockets.forEach(socket => {
     if (socket) socket.close()
@@ -1117,23 +1167,6 @@ const startLiveSocket = () => {
     idsByIndex.get(idx).push(s.id)
   }
 
-  // 如果没有配置多个 API bases，使用原来的单连接方式
-  if (bases.length === 0) {
-    const allIds = servers.value.map(s => s.id).filter(Boolean)
-    liveSockets = [createLiveSocket('all', {
-      replay: false,
-      timeoutMinutes: sysConfig.value.frontend_ws_timeout_minutes,
-      onMessage: queueLiveMessage,
-      onTimeout: () => {
-        showLiveTimeoutModal.value = true
-      },
-      onStatus: ({ connected }) => {
-        liveConnected.value = !!connected
-      }
-    }, 0, allIds)]
-    return
-  }
-
   // 为每个 API base 创建独立的 WebSocket 连接，跳过没有服务器的 base
   liveSockets = bases.map((_, index) => {
     const ids = idsByIndex.get(index)
@@ -1145,23 +1178,24 @@ const startLiveSocket = () => {
       onTimeout: () => {
         showLiveTimeoutModal.value = true
       },
-      onStatus: ({ connected }) => {
-        const anyConnected = liveSockets.some(s => s && s.isConnected)
-        liveConnected.value = anyConnected
+      onStatus: () => {
+        liveConnected.value = liveSockets.length > 0 && liveSockets.every(s => s.isConnected)
+        if (!refreshing.value) scheduleFallback()
       }
     }, index, ids)
   }).filter(Boolean)
+  if (!refreshing.value) scheduleFallback()
 }
 
 const closeLiveConnection = () => {
   showLiveTimeoutModal.value = false
-  liveConnectionClosedByUser = true
+  liveConnectionClosedByUser.value = true
   stopLiveSockets()
 }
 
 const continueLiveConnection = () => {
   showLiveTimeoutModal.value = false
-  liveConnectionClosedByUser = false
+  liveConnectionClosedByUser.value = false
   if (liveSockets.length === 0) {
     startLiveSocket()
     return
@@ -1172,14 +1206,10 @@ const continueLiveConnection = () => {
 const handleVisibility = () => {
   if (document.hidden) {
     stopLiveSockets()
-  } else if (showLiveTimeoutModal.value || liveConnectionClosedByUser) {
+  } else if (showLiveTimeoutModal.value || liveConnectionClosedByUser.value) {
     return
-  } else if (liveSockets.length === 0) {
-    startLiveSocket()
   } else {
-    liveSockets.forEach(socket => {
-      if (socket) socket.reconnect()
-    })
+    refreshData()
   }
 }
 
@@ -1323,7 +1353,6 @@ const handleThemeOptionsChanged = (event) => {
 
 onMounted(async () => {
   financeCurrency.value = getStoredFinanceCurrency()
-  loadFinanceRates()
 
   await loadDashboardConfig()
   const rawSavedView = localStorage.getItem(STORAGE.VIEW_PREFERENCE)
@@ -1332,8 +1361,10 @@ onMounted(async () => {
   if (rawSavedView && rawSavedView !== savedView) {
     localStorage.setItem(STORAGE.VIEW_PREFERENCE, savedView)
   }
+  document.addEventListener('visibilitychange', handleVisibility)
   await refreshData()
   await nextTick()
+  if (disposed) return
   scheduleFilterMeasurement()
   if (window.ResizeObserver && filterWrap.value) {
     filterResizeObserver = new ResizeObserver(scheduleFilterMeasurement)
@@ -1343,14 +1374,12 @@ onMounted(async () => {
   }
   document.addEventListener('click', closeFilterMoreOnOutsideClick)
   window.addEventListener('theme-options-changed', handleThemeOptionsChanged)
-  startLiveSocket()
-  document.addEventListener('visibilitychange', handleVisibility)
 
   // 每秒更新 now 变量，使相对时间实时刷新
   runDashboardTick()
   timeUpdateInterval = setInterval(runDashboardTick, 1000)
 
-  if (currentView.value === 'map') {
+  if (currentView.value === 'map' && !loadFailed.value) {
     switchView('map')
   }
 
@@ -1366,6 +1395,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  disposed = true
   document.removeEventListener('visibilitychange', handleVisibility)
   document.removeEventListener('click', closeFilterMoreOnOutsideClick)
   window.removeEventListener('theme-options-changed', handleThemeOptionsChanged)

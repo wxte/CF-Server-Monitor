@@ -16,9 +16,9 @@
     </div>
     <div class="server-meta">
       <div class="card-meta">
-        <div v-if="sysConfig.show_price && priceText" class="card-meta-item">💰 {{ priceText }}</div>
+        <div v-if="sysConfig.show_price && priceText" class="card-meta-item">{{ priceText }}</div>
         <div v-if="sysConfig.show_expire && server.expire_date" class="card-meta-item card-meta-expire">
-          📅 <span :class="{ 'expired': isExpired }">{{ expireText }}</span>
+          <span :class="{ 'expired': isExpired }">{{ expireText }}</span>
           <span v-if="expireDateTitle" class="card-meta-tooltip">{{ expireDateTitle }}</span>
         </div>
       </div>
@@ -87,16 +87,16 @@
       <div class="stat-row">
         <span class="stat-key">NET</span>
         <div class="stat-content">
-          <span class="net-down">▼ {{ netInSpeed }}/s</span>
-          <span class="net-up">▲ {{ netOutSpeed }}/s</span>
+          <span class="net-down">↓ {{ netInSpeed }}/s</span>
+          <span class="net-up">↑ {{ netOutSpeed }}/s</span>
         </div>
       </div>
       <div class="stat-row">
         <span class="stat-key">TRF</span>
         <div class="stat-content">
-          <span class="net-down">▼ {{ totalRxMonthly }}</span>
-          <span class="net-up">▲ {{ totalTxMonthly }}</span>
-          <span v-if="sysConfig.show_tf && server.traffic_limit" class="stat-limit">/ 📦 {{ formatBytes(server.traffic_limit * 1024 * 1024 * 1024) }}</span>
+          <span class="net-down">↓ {{ totalRxMonthly }}</span>
+          <span class="net-up">↑ {{ totalTxMonthly }}</span>
+          <span v-if="sysConfig.show_tf && server.traffic_limit" class="stat-limit">/ {{ formatBytes(server.traffic_limit * 1024 * 1024 * 1024) }}</span>
         </div>
       </div>
     </div>

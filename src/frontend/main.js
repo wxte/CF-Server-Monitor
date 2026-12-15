@@ -4,11 +4,12 @@ import router from './router'
 import { ADMIN_ENTRY_URL, isAdminPath } from './router/adminEntryUrl'
 import './styles/main.css'
 import './styles/light.css'
+import './styles/kerf.css'
 import { STORAGE } from './utils/constants'
 import { applyDefaultLanguage, currentLang, normalizeLanguagePreference, resolveLanguagePreference, translations } from './utils/i18n'
-import { http, DEFAULT_REQUEST_TIMEOUT_MS } from './utils/http'
+import { http, DASHBOARD_TIMEOUT_MS, DEFAULT_REQUEST_TIMEOUT_MS } from './utils/http'
 import { initConfig, hasMultipleApiBases } from './utils/config'
-import { LAST_AGENT_VERSION, LAST_WORKERS_VERSION, VERSION, normalizeLiveSocketTimeoutMinutes } from './utils/api'
+import { prefetchPublicServers, LAST_AGENT_VERSION, LAST_WORKERS_VERSION, VERSION, normalizeLiveSocketTimeoutMinutes } from './utils/api'
 import { resolveDisplayMode } from './utils/displayMode'
 import { applyCustomColors, getMikusAssetUrl, isMikusThemeEnabled, normalizeThemeOptions, setMikusThemeClass } from './utils/themeOptions'
 import { applyDefaultTheme } from './composables/useTheme'
@@ -41,7 +42,7 @@ const renderMikusStartupLoading = (siteTitle) => {
   const loading = document.getElementById('loading')
   if (!loading || loading.dataset.mikusRendered === '1') return
 
-  const title = escapeHtml(String(siteTitle || 'CF Server Monitor').trim() || 'CF Server Monitor')
+  const title = escapeHtml(String(siteTitle || 'Kerf Status').trim() || 'Kerf Status')
   const loliUrl = getMikusAssetUrl('loli.gif')
   const logoUrl = getMikusAssetUrl('miku.png')
   loading.dataset.mikusRendered = '1'
@@ -76,13 +77,17 @@ const applyStartupThemeOptions = (config) => {
 
 async function fetchConfig() {
   try {
-    let result = await http.get('/api/config', { includeAuth: true, includeTurnstile: true, autoRedirect: false, timeoutMs: DEFAULT_REQUEST_TIMEOUT_MS })
+    let result = await http.get('/api/config', { includeAuth: true, includeTurnstile: true, autoRedirect: false, timeoutMs: DASHBOARD_TIMEOUT_MS })
 
     // 超时或 403：清掉可疑的 Turnstile 缓存，不带 header 重试走 bypass 路径
+    if (result.error && (result.status === 0 || result.status >= 500) && !result.timeout) {
+      await new Promise(resolve => setTimeout(resolve, 1000))
+      result = await http.get('/api/config', { autoRedirect: false, timeoutMs: DASHBOARD_TIMEOUT_MS })
+    }
     if (result.error && (result.timeout || result.status === 403)) {
       localStorage.removeItem(STORAGE.TURNSTILE_TOKEN)
       localStorage.removeItem(STORAGE.TURNSTILE_VERIFIED)
-      result = await http.get('/api/config', { includeAuth: true, includeTurnstile: false, includeTurnstileVerified: false, autoRedirect: false, timeoutMs: DEFAULT_REQUEST_TIMEOUT_MS })
+      result = await http.get('/api/config', { includeAuth: true, includeTurnstile: false, includeTurnstileVerified: false, autoRedirect: false, timeoutMs: DASHBOARD_TIMEOUT_MS })
     }
 
     if (result.error) {
@@ -127,7 +132,7 @@ async function fetchConfig() {
     const lastWorkersVersion = data.last_workers_version || ''
     const lastAgentVersion = data.last_agent_version || ''
     const verified = data.verified === true
-    const isPublic = data.is_public !== false
+    const isPublic = data.is_public
     const authorization = data.authorization === true
     const siteTitle = data.site_title || ''
     const displayMode = resolveDisplayMode(data)
@@ -161,6 +166,7 @@ async function fetchConfig() {
       is_public: isPublic,
       authorization,
       site_title: siteTitle,
+      favicon: data.favicon,
       display_mode: displayMode,
       preferred_theme: preferredTheme,
       default_language: defaultLanguage,
@@ -303,6 +309,10 @@ async function initApp() {
   const currentHash = window.location.hash || ''
   const isAdmin = isAdminPath() || currentHash.startsWith('#admin') || currentHash.startsWith('#/admin')
 
+  const dashboard = !isMultipleMode && !isAdmin && ['', '#', '#/'].includes(currentHash)
+  const prefetch = dashboard && !localStorage.getItem(STORAGE.JWT_TOKEN) && !localStorage.getItem(STORAGE.TURNSTILE_TOKEN)
+    ? prefetchPublicServers() : null
+
   // 多站模式公开页面：一次 getAll 获取所有站点配置，检查 Turnstile key 是否可共享。
   let config
   if (isMultipleMode && !isAdmin) {
@@ -350,6 +360,25 @@ async function initApp() {
     config = await fetchConfig()
   }
 
+  if (!isMultipleMode && typeof config.is_public !== 'boolean') {
+    await applyDefaultLanguage('auto')
+    const loading = document.querySelector('#loading .loading-content')
+    const message = document.createElement('p')
+    message.textContent = trans().kerfConfigError
+    const retry = document.createElement('button')
+    retry.className = 'btn btn-primary'
+    retry.textContent = trans().refresh
+    retry.onclick = () => window.location.reload()
+    loading?.replaceChildren(message, retry)
+    return
+  }
+  if (config.site_title && !isMultipleMode) document.title = config.site_title
+  if (config.favicon && !isMultipleMode) {
+    for (const icon of document.querySelectorAll('link[rel="icon"], link[rel="apple-touch-icon"]')) {
+      icon.removeAttribute('type')
+      icon.href = config.favicon
+    }
+  }
   applyDefaultTheme(config?.preferred_theme)
   await applyDefaultLanguage(config?.default_language)
   applyStartupThemeOptions(config)
@@ -369,6 +398,15 @@ async function initApp() {
 
   const app = createApp(App)
   app.provide('appConfig', config || {})
+  if (prefetch && config.is_public && !config.authorization && !config.turnstile_enabled) {
+    // Consume once on initial navigation. Returning from a detail page must refetch.
+    let pending = prefetch
+    app.provide('takeServerPrefetch', () => {
+      const value = pending
+      pending = null
+      return value
+    })
+  }
   app.use(router)
   app.mount('#app').$nextTick(() => {
     if (!isAdmin && !config.is_public && !config.authorization) {
@@ -376,9 +414,7 @@ async function initApp() {
     }
     const loading = document.getElementById('loading')
     if (loading) {
-      setTimeout(() => {
-        loading.remove()
-      }, 1000)
+      loading.remove()
     }
   })
 }

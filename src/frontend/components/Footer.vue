@@ -17,15 +17,17 @@
         role="tooltip"
       >{{ updateTitle }}</span>
     </span>
-    <span>Powered by <a href="https://github.com/huilang-me/CF-Server-Monitor" target="_blank">CF-Server-Monitor</a></span>
+    <span>© {{ new Date().getFullYear() }} {{ brand }}</span>
   </footer>
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, inject } from 'vue'
 import { LAST_WORKERS_VERSION, VERSION } from '../utils/api'
 import { useTranslation } from '../utils/i18n'
 
+import { DEFAULT_SITE_TITLE } from '../utils/constants'
+const brand = inject('appConfig', {}).site_title || DEFAULT_SITE_TITLE
 const trans = useTranslation()
 const currentVersion = computed(() => String(VERSION.value || '').trim())
 const latestWorkersVersion = computed(() => String(LAST_WORKERS_VERSION.value || '').trim())
