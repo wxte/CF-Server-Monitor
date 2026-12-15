@@ -1622,7 +1622,15 @@ const appendLoadChartData = (timestamp, loadAvg) => {
 
 const isRealtimeHistoryRange = () => Math.abs(Number(currentHours.value) - REALTIME_HISTORY_HOURS) < 0.001
 
-let latestReportReplayTimers = new Set()
+const latestReportReplayTimers = new Set()
+// Compare whole batches before replay. The displayed sample can trail an accepted batch
+// while its timers run, and the server row's timestamp is its creation time.
+let acceptedBatchEnd = 0
+const detailSampleTime = data => Math.max(
+  normalizeMetricTimestamp(data?.last_updated, 0),
+  normalizeMetricTimestamp(data?.sample_timestamp, 0)
+)
+const latestDetailTime = () => Math.max(acceptedBatchEnd, detailSampleTime(server.value))
 
 const clearLatestReportReplayTimers = () => {
   latestReportReplayTimers.forEach(timer => clearTimeout(timer))
@@ -1679,10 +1687,18 @@ const toReplayEvents = (update, messageTs = Date.now()) => {
 }
 
 const replayReportUpdate = (update, { messageTs = Date.now(), replayCachedReport = false, includeReportUpdate = true } = {}) => {
-  const events = toReplayEvents(update, messageTs)
-  if (events.length === 0) return
+  const currentTs = latestDetailTime()
+  const batch = toReplayEvents(update, messageTs)
+  // A matching cached batch still supplies the normal playback sequence on first load.
+  if (!batch.length || batch.at(-1).ts < currentTs) return
+  const events = replayCachedReport ? batch : batch.filter(event => event.ts > currentTs)
+  if (!events.length) return
 
   const shouldReplaySamples = isRealtimeHistoryRange()
+  if (!shouldReplaySamples && !includeReportUpdate) return
+  acceptedBatchEnd = events.at(-1).ts
+  if (!replayCachedReport) statusRevision++
+  clearLatestReportReplayTimers()
   if (includeReportUpdate) {
     const latestEvent = events[events.length - 1]
     fetchCurrentStatus(buildLiveStatusData(latestEvent), {
@@ -1723,7 +1739,6 @@ const replayReportUpdate = (update, { messageTs = Date.now(), replayCachedReport
 }
 
 const replayLatestReportUpdates = (detailData) => {
-  clearLatestReportReplayTimers()
   const updates = Array.isArray(detailData?.latestReportUpdates) ? detailData.latestReportUpdates : []
   for (const update of updates) {
     replayReportUpdate(update, {
@@ -1820,8 +1835,7 @@ const fetchCurrentStatus = async (incomingData, options = {}) => {
       data = await fetchServerDetail(serverId, apiIndex.value)
       // A late response must not undo a new live report or resume a suspended view.
       if (revision !== statusRevision) return
-      if (data && chartsReady.value && normalizeMetricTimestamp(data.last_updated, 0) <
-        normalizeMetricTimestamp(server.value.last_updated, 0)) {
+      if (data && chartsReady.value && detailSampleTime(data) < latestDetailTime()) {
         // D1 can lag live metrics. Only apply fields omitted from the broadcast payload.
         for (const key of STATIC_FIELDS) {
           if (key !== 'timestamp' && hasOwn(data, key)) server.value[key] = data[key]
@@ -1845,6 +1859,8 @@ const fetchCurrentStatus = async (incomingData, options = {}) => {
       }
       server.value = newServer
     } else {
+      // A fresh HTTP snapshot supersedes any pending timers from the previous report.
+      clearLatestReportReplayTimers()
       config.value = data.sysConfig || null
       server.value = data
       markDiskIoDataAvailable(data)
@@ -1959,8 +1975,6 @@ const handleLiveMessage = (msg) => {
   const matchedUpdates = updates.filter(update => update && String(update.serverId) === String(serverId))
   if (!canRefresh() || matchedUpdates.length === 0) return
 
-  statusRevision++
-  clearLatestReportReplayTimers()
   const messageTs = normalizeMetricTimestamp(msg.ts, Date.now())
   for (const update of matchedUpdates) {
     replayReportUpdate(update, { messageTs })

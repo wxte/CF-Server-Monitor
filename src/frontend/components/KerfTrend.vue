@@ -8,7 +8,7 @@ import { computed } from 'vue'
 const props = defineProps({ points: Array })
 const path = computed(() => {
   const series = props.points.map(p => p.ping)
-  const valid = n => Number.isFinite(n) && n >= 0
+  const valid = n => Number.isFinite(n) && n > 0
   const values = series.filter(valid)
   if (!values.length) return ''
   const low = Math.min(...values)

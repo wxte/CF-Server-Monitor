@@ -122,12 +122,10 @@
         :show-ping-fallback="threeNetPanelCount > 0"
         :has-ping-data="hasPingData"
         :ping-list="pingList"
-        :timeout-text="trans.timeout"
         :get-ping-color="getPingColor"
         :get-loss-color="getLossColor"
         :format-ping-value="formatPingValue"
         :format-loss-value="formatLossValue"
-        :is-ping-valid="isPingValid"
       />
     </div>
   </router-link>
@@ -182,7 +180,6 @@ const {
   getRingStyle,
   getMemoryRingStyle,
   roundedPercent,
-  isPingValid,
   getPingColor,
   getLossColor,
   formatPingValue,

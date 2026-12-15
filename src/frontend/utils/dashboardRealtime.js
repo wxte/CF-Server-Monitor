@@ -18,8 +18,17 @@ export function probeValue(value) {
 
 // An explicit zero means timeout for ping and no packet loss for loss.
 // A disabled probe must not resurrect a historical reading.
-export function currentPing(value, history) {
-  const current = probeValue(value)
+export function pingReading(value, loss) {
+  const ping = probeValue(value)
+  const dropped = probeValue(loss)
+  if (ping === false || dropped === false) return false
+  // A failed probe can report a null duration and 100% loss. A time slot
+  // before the agent was installed has neither value.
+  return ping === null && dropped === 100 ? 0 : ping
+}
+
+export function currentPing(value, history, loss) {
+  const current = pingReading(value, loss)
   if (current !== null) return current
   for (let i = history.length - 1; i >= 0; i--) {
     const past = probeValue(history[i])

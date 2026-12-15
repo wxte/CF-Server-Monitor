@@ -1,5 +1,5 @@
 import { readKerf, expiryWarning } from '../utils/kerf'
-import { currentPing, probeValue as normalizeProbeMetricValue } from '../utils/dashboardRealtime.js'
+import { currentPing, pingReading, probeValue as normalizeProbeMetricValue } from '../utils/dashboardRealtime.js'
 import { computed } from 'vue'
 import { formatBytes, getFlagRegionCode, isServerOnline } from '../utils/api'
 import { getPublicAssetUrl } from '../utils/config'
@@ -273,18 +273,10 @@ export function useServerCardData(props) {
 
   const roundedPercent = (value) => Math.round(clampPercent(value))
 
-  const isPingValid = (ping) => {
-    if (isPingDisabled(ping)) return false
-    if (ping === null || ping === undefined || ping === '' || ping === '0') {
-      return false
-    }
-    const val = parseInt(ping)
-    return val > 0
-  }
-
-  const isPingDisabled = (ping) => ping === false || ping === 'false'
+  const isPingValid = ping => Number.isFinite(ping) && ping > 0
 
   const getPingColor = (ping) => {
+    if (ping == null || ping === false) return 'var(--text-muted)'
     if (!isPingValid(ping)) return 'var(--accent-red)'
     const val = parseInt(ping)
     if (val < PING.GOOD_THRESHOLD) return 'var(--accent-green)'
@@ -295,7 +287,7 @@ export function useServerCardData(props) {
 
   const getLossColor = (loss) => {
     const value = normalizeProbeMetricValue(loss)
-    if (value === null || value === false) return 'rgba(255, 255, 255, 0.08)'
+    if (value === null || value === false) return 'var(--text-muted)'
     if (value <= 0) return 'var(--accent-green)'
     if (value < 5) return 'var(--accent-blue)'
     if (value < 20) return 'var(--accent-yellow)'
@@ -317,18 +309,6 @@ export function useServerCardData(props) {
   const formatBucketTooltip = (timestamp, summary) => {
     const timeText = formatLatencyTimeText(timestamp)
     return timeText ? `${timeText} · ${summary}` : summary
-  }
-
-  const formatPingBucketSummary = (hasPing, ping, offline) => {
-    if (offline) return trans.value.offline
-    if (hasPing) return `${trimFixed(ping, 1)} ms`
-    return noSampleText.value
-  }
-
-  const formatLossBucketSummary = (hasLoss, loss, offline) => {
-    if (offline) return trans.value.offline
-    if (hasLoss) return `${trimFixed(loss, 1)}%`
-    return noSampleText.value
   }
 
   const getLatencySeries = (seriesName, key) => {
@@ -390,38 +370,32 @@ export function useServerCardData(props) {
     const points = Array.from({ length: pointCount }, (_, index) => {
       const pingPoint = pingSeries[index] ?? null
       const lossPoint = lossSeries[index] ?? null
-      const ping = pingPoint?.value ?? null
       const loss = lossPoint?.value ?? null
+      const ping = pingReading(pingPoint?.value, loss)
       const timestamp = pingPoint?.ts ?? lossPoint?.ts ?? null
       const hasPing = typeof ping === 'number' && Number.isFinite(ping) && ping >= 0
       const hasLoss = typeof loss === 'number' && Number.isFinite(loss)
-      const offline = !hasPing && !hasLoss
-      const pingSummary = formatPingBucketSummary(hasPing, ping, offline)
-      const lossSummary = formatLossBucketSummary(hasLoss, loss, offline)
+      const pingSummary = !hasPing ? noSampleText.value : ping === 0
+        ? trans.value.timeout : `${trimFixed(ping, 1)} ms`
+      const lossSummary = hasLoss ? `${trimFixed(loss, 1)}%` : noSampleText.value
       return {
         ping,
         loss,
         pingHeight: hasPing ? 84 : 25,
         lossHeight: hasLoss ? 84 : 25,
-        pingColor: hasPing ? getPingColor(ping) : 'var(--accent-red)',
-        lossColor: offline ? 'var(--accent-red)' : getLossColor(loss),
+        pingColor: getPingColor(ping),
+        lossColor: getLossColor(loss),
         pingOpacity: hasPing ? 0.94 : 0.52,
-        lossOpacity: hasLoss ? 0.94 : (offline ? 0.52 : 0.42),
+        lossOpacity: hasLoss ? 0.94 : 0.52,
         pingTooltip: formatBucketTooltip(timestamp, pingSummary),
         lossTooltip: formatBucketTooltip(timestamp, lossSummary)
       }
     })
-    const hasMeasuredPoint = points.some(point => (
-      (typeof point.ping === 'number' && Number.isFinite(point.ping)) ||
-      (typeof point.loss === 'number' && Number.isFinite(point.loss))
-    ))
-
     return {
       ...def,
       label,
-      latestPing: isDisabledByLatestLoss(def.key) ? false : currentPing(props.server[def.pingField], pingSeries.map(point => point.value)),
+      latestPing: isDisabledByLatestLoss(def.key) ? false : currentPing(props.server[def.pingField], points.map(point => point.ping), props.server[def.lossField]),
       averageLoss: normalizeProbeMetricValue(props.server[def.lossField]) ?? getAverageSeriesValue(lossSeries),
-      title: hasMeasuredPoint ? '' : `${label} ${trans.value.offline}`,
       points
     }
   }
@@ -440,16 +414,11 @@ export function useServerCardData(props) {
 
   const hasThreeNetDetails = computed(() => threeNetDetails.value.length > 0)
 
-  const pingList = computed(() => [
-    { label: 'CT', value: props.server.ping_ct },
-    { label: 'CU', value: props.server.ping_cu },
-    { label: 'CM', value: props.server.ping_cm },
-    { label: 'BGP', value: props.server.ping_bd },
-    { label: props.server.node_1_name || 'Node 1', value: props.server.ping_node_1 },
-    { label: props.server.node_2_name || 'Node 2', value: props.server.ping_node_2 },
-    { label: props.server.node_3_name || 'Node 3', value: props.server.ping_node_3 },
-    { label: props.server.node_4_name || 'Node 4', value: props.server.ping_node_4 }
-  ].filter(ping => !isPingDisabled(ping.value)))
+  const pingList = computed(() => THREE_NET_DEFS.map(def => ({
+    key: def.key,
+    label: props.sysConfig?.[def.nameKey] || props.server[def.nameKey] || def.fallbackLabel,
+    value: pingReading(props.server[def.pingField], props.server[def.lossField])
+  })).filter(ping => Number.isFinite(ping.value)).slice(0, threeNetPanelCount.value))
 
   const hasPingData = computed(() => pingList.value.length > 0)
 
@@ -496,8 +465,6 @@ export function useServerCardData(props) {
     getRingStyle,
     getMemoryRingStyle,
     roundedPercent,
-    isPingValid,
-    isPingDisabled,
     getPingColor,
     getLossColor,
     formatPingValue,

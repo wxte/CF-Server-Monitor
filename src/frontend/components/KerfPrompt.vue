@@ -14,7 +14,7 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { filterNodes, validRows } from '../utils/kerf'
-import { currentPing, probeValue } from '../utils/dashboardRealtime.js'
+import { currentPing, pingReading, probeValue } from '../utils/dashboardRealtime.js'
 import { useTheme } from '../composables/useTheme'
 import { currentLang } from '../utils/i18n'
 import { getThreeNetPanelCount } from '../utils/themeOptions'
@@ -32,8 +32,8 @@ const routes = ['ct','cu','cm','bd','node_1','node_2','node_3','node_4']
 const series = (server, key) => {
   if (probeValue(server['loss_' + key]) === false) return []
   const samples = Array.isArray(server.ping) && props.config.show_three_net_details
-    ? server.ping.map(p => probeValue(p?.[key])) : []
-  const latest = currentPing(server['ping_' + key], samples)
+    ? server.ping.map((p,i) => pingReading(p?.[key], server.loss?.[i]?.[key])) : []
+  const latest = currentPing(server['ping_' + key], samples, server['loss_' + key])
   if (latest === false || latest === null) return []
   if (samples.length) samples[samples.length - 1] = latest
   else samples.push(latest)

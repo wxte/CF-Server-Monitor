@@ -13,9 +13,9 @@
           <div class="form-group flex-1">
             <label class="form-label">{{ trans.displayMode }}</label>
             <select v-model="settings.display_mode" class="form-select">
-              <option value="bar">{{ trans.displayModeBar }}</option>
+              <option value="bar">{{ compactLayout ? trans.kerfList : trans.displayModeBar }}</option>
               <option value="ring">{{ trans.displayModeRing }}</option>
-              <option value="table">{{ trans.displayModeTable }}</option>
+              <option value="table">{{ compactLayout ? trans.kerfTable : trans.displayModeTable }}</option>
             </select>
           </div>
         </div>
@@ -898,6 +898,16 @@ import { FRONTEND_WS_TIMEOUT_MINUTES_MAX, HISTORY } from '../../../utils/constan
 import { PING_NODE_FIELDS, validatePingNode } from '../../../utils/pingNode.js'
 import { LANGUAGES, LANGUAGE_MAP } from '../../../locales'
 import { NOTIFICATION_LANGUAGE_CODES } from '../../../../shared/languages.js'
+
+const compactLayout = computed(() => {
+  const options = props.settings.theme_options
+  try {
+    const parsed = typeof options === 'string' ? JSON.parse(options) : options
+    return parsed?.kerf?.layout === 'list'
+  } catch {
+    return false
+  }
+})
 
 const languages = LANGUAGES
 

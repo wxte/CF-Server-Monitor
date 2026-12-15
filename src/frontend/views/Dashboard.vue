@@ -55,7 +55,7 @@
               class="toggle-btn"
               :class="{ active: currentView === 'bar' }"
               @click="switchView('bar')"
-            >▤ {{ kerf.layout === 'list' ? (currentLang.startsWith('zh') ? '列表' : 'List') : trans.barChart }}</button>
+            >▤ {{ kerf.layout === 'list' ? trans.kerfList : trans.barChart }}</button>
             <button
               class="toggle-btn"
               :class="{ active: currentView === 'ring' }"
@@ -65,7 +65,7 @@
               class="toggle-btn"
               :class="{ active: currentView === 'table' }"
               @click="switchView('table')"
-            >≡ {{ kerf.layout === 'list' && currentLang.startsWith('zh') ? '表格' : trans.table }}</button>
+            >≡ {{ kerf.layout === 'list' ? trans.kerfTable : trans.table }}</button>
             <button
               class="toggle-btn"
               :class="{ active: currentView === 'map' }"

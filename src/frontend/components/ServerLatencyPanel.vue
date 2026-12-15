@@ -41,15 +41,15 @@
   </div>
   <div v-else-if="showPingFallback && hasPingData" :class="variant === 'ring' ? 'server-card-ping-row' : 'ping-panel'">
     <template v-if="variant === 'ring'">
-      <span class="server-card-ping-chip" v-for="p in pingList.filter(x => x.value !== 0).slice(0, 4)" :key="p.label">
+      <span class="server-card-ping-chip" v-for="p in pingList" :key="p.key">
         <span class="server-card-ping-label">{{ p.label }}</span>
-        <span class="server-card-ping-val" :style="{ color: getPingColor(p.value) }">{{ isPingValid(p.value) ? p.value + 'ms' : timeoutText }}</span>
+        <span class="server-card-ping-val" :style="{ color: getPingColor(p.value) }">{{ formatPingValue(p.value) }}</span>
       </span>
     </template>
     <template v-else>
-      <div class="ping-item" v-for="p in pingList.filter(x => x.value !== 0).slice(0, 4)" :key="p.label">
+      <div class="ping-item" v-for="p in pingList" :key="p.key">
         <span class="ping-label">{{ p.label }}</span>
-        <span class="ping-value" :style="{ color: getPingColor(p.value) }">{{ !isPingValid(p.value) ? timeoutText : p.value + 'ms' }}</span>
+        <span class="ping-value" :style="{ color: getPingColor(p.value) }">{{ formatPingValue(p.value) }}</span>
       </div>
     </template>
   </div>
@@ -87,10 +87,6 @@ defineProps({
     type: Array,
     default: () => []
   },
-  timeoutText: {
-    type: String,
-    required: true
-  },
   getPingColor: {
     type: Function,
     required: true
@@ -106,10 +102,12 @@ defineProps({
   formatLossValue: {
     type: Function,
     required: true
-  },
-  isPingValid: {
-    type: Function,
-    required: true
   }
 })
 </script>
+
+<style scoped>
+.ping-panel,.server-card-ping-row { flex-wrap:wrap; row-gap:8px }
+.ping-item,.server-card-ping-chip { min-width:0; max-width:100%; overflow-wrap:anywhere; white-space:normal }
+.server-card-ping-val { flex:none }
+</style>

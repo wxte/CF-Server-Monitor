@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { currentPing, historyRefreshMs, probeValue, reconcileServer, sampleTime, serverKey } from '../src/frontend/utils/dashboardRealtime.js'
+import { currentPing, historyRefreshMs, pingReading, probeValue, reconcileServer, sampleTime, serverKey } from '../src/frontend/utils/dashboardRealtime.js'
 
 test('dashboard current readings take priority over history, including timeout and disabled states', () => {
   const history = [22, 37, null]
@@ -43,4 +43,17 @@ test('dashboard buffers separate identical server IDs from different sites', () 
   const b = { source: 'https://b.example', id: 'abc' }
   assert.notEqual(serverKey(a), serverKey(b))
   assert.equal(serverKey(a), serverKey({ ...a, cpu: 99 }))
+})
+
+test('new nodes distinguish empty slots, disabled lines and timeouts', () => {
+  assert.equal(pingReading(undefined, undefined), null)
+  assert.equal(pingReading(null, null), null)
+  assert.equal(pingReading('0', 0), 0)
+  assert.equal(pingReading(0, 100), 0)
+  assert.equal(pingReading(18, false), false)
+  assert.equal(pingReading(false, 100), false)
+  assert.equal(pingReading(null, '100'), 0)
+  assert.equal(pingReading('19', 0), 19)
+  assert.equal(currentPing(null, [45, 38], 100), 0)
+  assert.equal(currentPing(undefined, [45, 38], undefined), 38)
 })
