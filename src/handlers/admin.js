@@ -1,7 +1,7 @@
 import { buildAuthCookie, buildClearAuthCookie, buildUaCookie, buildClearUaCookie, checkAuth, simpleAuthResponse, validateCredentials, generateToken, hasAppPasswordAccess } from '../middleware/auth.js';
 import { getLatestMetricsForAllServers } from '../database/schema.js';
 import { getAllServers, clearServersListCache } from '../utils/cache.js';
-import { clearAppearanceSettingsCache, isValidThemeOptions, isWssReportConfigured, isWssReportEnabled, normalizeBooleanSetting, normalizeDefaultLanguage, normalizeDisplayMode, normalizeExpireNotificationTime, normalizeExpireReminder, normalizeFrontendWsTimeoutMinutes, normalizeLongHistoryPoints, normalizeNotificationLanguage, normalizeNotificationTemplate, normalizeNotificationTimezone, normalizeNotificationWebhookBody, normalizeNotificationWebhookFormat, normalizeNotificationWebhookHeaders, normalizeNotificationWebhookMethod, normalizePreferredTheme, normalizeResourceAlertRules, normalizeTgNotify, normalizeWssReportHours, saveSiteOptions, saveAppearanceOptions, saveThemeOptions, validateAppPassword, validateUserAgent, SITE_FIELDS, APPEARANCE_FIELDS, IMPORTABLE_SITE_FIELDS, IMPORTABLE_APPEARANCE_FIELDS, loadSiteSettings, loadAppearanceOptions } from '../utils/settings.js';
+import { clearAppearanceSettingsCache, mergeAppearanceFields, isValidThemeOptions, isWssReportConfigured, isWssReportEnabled, normalizeBooleanSetting, normalizeDefaultLanguage, normalizeDisplayMode, normalizeExpireNotificationTime, normalizeExpireReminder, normalizeFrontendWsTimeoutMinutes, normalizeLongHistoryPoints, normalizeNotificationLanguage, normalizeNotificationTemplate, normalizeNotificationTimezone, normalizeNotificationWebhookBody, normalizeNotificationWebhookFormat, normalizeNotificationWebhookHeaders, normalizeNotificationWebhookMethod, normalizePreferredTheme, normalizeResourceAlertRules, normalizeTgNotify, normalizeWssReportHours, saveSiteOptions, saveAppearanceOptions, saveThemeOptions, validateAppPassword, validateUserAgent, SITE_FIELDS, APPEARANCE_FIELDS, IMPORTABLE_SITE_FIELDS, IMPORTABLE_APPEARANCE_FIELDS, loadSiteSettings, loadAppearanceOptions } from '../utils/settings.js';
 import { mergeMetricsIntoServer } from '../utils/metrics.js';
 import { normalizePctOrNull } from '../utils/traffic.js';
 import { verifyTurnstileToken, hashPassword } from '../utils/common.js';
@@ -609,14 +609,15 @@ async function handleSaveThemeOptionsAction({ env, sys, data }) {
     return createBadRequestResponse('invalidThemeOptionsFormat');
   }
 
-  await saveThemeOptions(env.DB, themeOptions);
+  const saved = await saveThemeOptions(env.DB, themeOptions, data.theme_scope);
+  if (!saved) return createBadRequestResponse('invalidThemeOptionsFormat');
   if (sys) {
-    sys.theme_options = themeOptions;
+    sys.theme_options = saved;
   }
 
   return createSuccessResponse({
     success: true,
-    theme_options: themeOptions,
+    theme_options: saved,
     message: 'updateSuccess'
   });
 }
@@ -992,10 +993,20 @@ export async function handleAdminAPI(request, env, sys, loadFullSettings = null,
             }
           }
         }
-        await env.DB.prepare(
-          'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
-        ).bind('appearance_options', JSON.stringify(appearanceOptions)).run();
-        clearAppearanceSettingsCache();
+        if (data.theme_scope === 'preserve') {
+          // Ordinary settings edits leave theme options untouched unless the
+          // administrator explicitly changed the raw theme JSON.
+          delete appearanceOptions.theme_options;
+          appearanceOptions.theme_options = await mergeAppearanceFields(env.DB, appearanceOptions);
+        } else if (data.theme_scope === 'switch') {
+          const mikus = appearanceOptions.theme_options?.mikus ? 1 : null;
+          appearanceOptions.theme_options = await mergeAppearanceFields(env.DB, { theme_options: { mikus } });
+        } else {
+          await env.DB.prepare(
+            'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
+          ).bind('appearance_options', JSON.stringify(appearanceOptions)).run();
+          clearAppearanceSettingsCache();
+        }
       }
 
       const siteOptions = {};
@@ -1077,6 +1088,7 @@ export async function handleAdminAPI(request, env, sys, loadFullSettings = null,
       }
       return createSuccessResponse({
         success: true,
+        ...(data.theme_scope === 'switch' ? { theme_options: appearanceOptions.theme_options } : {}),
         message: 'updateSuccess'
       });
     } 

@@ -882,7 +882,36 @@ export function isValidThemeOptions(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-export async function saveThemeOptions(db, themeOptions) {
+// Each editor starts from a potentially stale snapshot. Merge only the fields
+// it owns in the same D1 statement that returns the authoritative options.
+export async function mergeAppearanceFields(db, patch) {
+  const serialized = JSON.stringify(patch);
+  const row = await db.prepare(
+    `INSERT INTO settings (key, value)
+     VALUES ('appearance_options', json_patch('{}', ?))
+     ON CONFLICT(key) DO UPDATE SET value = json_patch(
+       CASE WHEN json_valid(value) THEN value ELSE '{}' END, ?
+     )
+     RETURNING json_extract(value, '$.theme_options') AS options`
+  ).bind(serialized, serialized).first();
+  clearAppearanceSettingsCache();
+  const options = tryParseJSON(row?.options);
+  return isValidThemeOptions(options) ? options : {};
+}
+
+export async function saveThemeOptions(db, themeOptions, scope) {
+  if (scope === 'kerf') {
+    if (!isValidThemeOptions(themeOptions.kerf)) return null;
+    return mergeAppearanceFields(db, { theme_options: { kerf: themeOptions.kerf } });
+  }
+  if (scope === 'dashboard') {
+    const { color_preset, three_net_panel_count } = themeOptions;
+    if (typeof color_preset !== 'string' || !Number.isInteger(three_net_panel_count) ||
+        three_net_panel_count < 0 || three_net_panel_count > 8) return null;
+    return mergeAppearanceFields(db, { theme_options: { color_preset, three_net_panel_count } });
+  }
+  // Unscoped requests retain the original full replacement API.
+  if (scope !== undefined) return null;
   await db.prepare(
     `INSERT INTO settings (key, value)
      VALUES ('appearance_options', json_object('theme_options', json(?)))

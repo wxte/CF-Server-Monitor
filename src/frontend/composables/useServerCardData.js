@@ -1,4 +1,5 @@
 import { readKerf, expiryWarning } from '../utils/kerf'
+import { currentPing, probeValue as normalizeProbeMetricValue } from '../utils/dashboardRealtime.js'
 import { computed } from 'vue'
 import { formatBytes, getFlagRegionCode, isServerOnline } from '../utils/api'
 import { getPublicAssetUrl } from '../utils/config'
@@ -39,14 +40,8 @@ const normalizeLatencyTimestamp = (value, fallback = 0) => {
   return timestamp < 10000000000 ? timestamp * 1000 : timestamp
 }
 
-const normalizeProbeMetricValue = (value) => {
-  if (value === false || value === 'false') return false
-  if (value === null || value === undefined || value === '') return null
-  const number = Number(value)
-  return Number.isFinite(number) ? number : null
-}
-
 const formatPercentValue = (value) => {
+  if (value == null || value === false) return '--'
   const number = Number(value)
   if (!Number.isFinite(number)) return '--'
   return `${Number.isInteger(number) ? number : number.toFixed(1)}%`
@@ -307,7 +302,8 @@ export function useServerCardData(props) {
     return 'var(--accent-red)'
   }
 
-  const formatPingValue = (value) => isPingValid(value) ? `${Math.round(Number(value))}ms` : trans.value.timeout
+  const formatPingValue = (value) => value == null || value === false ? '--'
+    : isPingValid(value) ? `${Math.round(Number(value))}ms` : trans.value.timeout
   const formatLossValue = (value) => formatPercentValue(normalizeProbeMetricValue(value))
   const noSampleText = computed(() => trans.value.noSamples)
 
@@ -350,23 +346,14 @@ export function useServerCardData(props) {
       .sort((a, b) => a.ts - b.ts)
   }
 
-  const getLatestSeriesValue = (series, fallback) => {
-    for (let index = series.length - 1; index >= 0; index -= 1) {
-      if (series[index].value !== null && series[index].value !== false) return series[index].value
-    }
-    const value = normalizeProbeMetricValue(fallback)
-    return value === false ? null : value
-  }
-
-  const getAverageSeriesValue = (series, fallback) => {
+  const getAverageSeriesValue = (series) => {
     const values = series
       .map(point => normalizeProbeMetricValue(point.value))
       .filter(value => typeof value === 'number' && Number.isFinite(value))
     if (values.length > 0) {
       return values.reduce((sum, value) => sum + value, 0) / values.length
     }
-    const value = normalizeProbeMetricValue(fallback)
-    return value === false ? null : value
+    return null
   }
 
   const getLatencyWindowConfigPointCount = () => {
@@ -432,8 +419,8 @@ export function useServerCardData(props) {
     return {
       ...def,
       label,
-      latestPing: getLatestSeriesValue(pingSeries, props.server[def.pingField]),
-      averageLoss: getAverageSeriesValue(lossSeries, props.server[def.lossField]),
+      latestPing: isDisabledByLatestLoss(def.key) ? false : currentPing(props.server[def.pingField], pingSeries.map(point => point.value)),
+      averageLoss: normalizeProbeMetricValue(props.server[def.lossField]) ?? getAverageSeriesValue(lossSeries),
       title: hasMeasuredPoint ? '' : `${label} ${trans.value.offline}`,
       points
     }

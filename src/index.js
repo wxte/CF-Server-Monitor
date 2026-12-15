@@ -387,11 +387,12 @@ export default {
           return createBadRequestResponse('invalidThemeOptionsFormat');
         }
 
-        await saveThemeOptions(env.DB, themeOptions);
-        sys.theme_options = themeOptions;
+        const saved = await saveThemeOptions(env.DB, themeOptions, data.theme_scope);
+        if (!saved) return createBadRequestResponse('invalidThemeOptionsFormat');
+        sys.theme_options = saved;
         return createSuccessResponse({
           success: true,
-          theme_options: themeOptions,
+          theme_options: saved,
           message: 'updateSuccess'
         });
       }},

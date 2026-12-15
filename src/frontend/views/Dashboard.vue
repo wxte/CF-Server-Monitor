@@ -1,5 +1,5 @@
 <template>
-  <div class="container kerf-dashboard" :style="accentStyle(kerf.accent)" :data-country="kerf.country_style" :class="{ 'mikus-dashboard': isMikusTheme }">
+  <div class="container kerf-dashboard" @click.capture="rememberNode" :style="accentStyle(kerf.accent)" :data-country="kerf.country_style" :class="{ 'mikus-dashboard': isMikusTheme }">
     <TerminalHeader :title="sysConfig.site_title || DEFAULT_SITE_TITLE" />
     
     <div v-if="isLoading || (loadFailed && !lastSync)" class="kerf-wait" role="status">
@@ -42,6 +42,10 @@
     <div class="kerf-section" id="nodes">
       <h2>{{ trans.kerfNodes }}</h2>
       <p>{{ trans.servers }} {{ filteredServers.length }} · {{ trans.group }} {{ groupedServers.length }}</p>
+      <button v-if="query || nodeSort || currentFilter !== 'all'" class="kerf-reset" type="button"
+        @click="query = ''; nodeSort = ''; currentFilter = 'all'">
+        {{ [currentFilter !== 'all' ? currentFilter.toUpperCase() : '',query,nodeSort].filter(Boolean).join(' · ') }} · {{ trans.themeConfigReset }} ×
+      </button>
     </div>
     <div class="nav-area">
       <div class="header-row">
@@ -177,7 +181,7 @@
 
     <div id="view-card" v-if="isCardView" class="view-panel" :class="{ active: isCardView, 'high-density': filteredServers.length > 12 }">
       <div v-if="groupedServers.length === 0" class="empty-state">
-        <template v-if="servers.length">{{ trans.noData }} <button type="button" class="btn" @click="query = ''; currentFilter = 'all'">{{ trans.themeConfigReset }}</button></template>
+        <template v-if="servers.length">{{ trans.noData }}</template>
         <template v-else>[!] {{ trans.noServer }} <a href="/admin#/admin" class="admin-link-color">{{ trans.backToAdmin }}</a>{{ trans.noServerSuffix }}</template>
       </div>
       <div v-else>
@@ -189,9 +193,10 @@
             <component
               :is="currentCardComponent"
               v-for="server in group.servers"
-              :key="(server.source || '') + server.id + '-' + currentView"
+              :key="serverKey(server) + currentView"
               :server="server"
               :sys-config="cardConfig"
+              :data-kerf-node="getServerLink(server)"
               :to="getServerLink(server)"
             />
           </div>
@@ -230,7 +235,8 @@
             </tr>
             <tr 
               v-for="server in filteredServers" 
-              :key="server.id"
+              :key="getServerLink(server)"
+              :data-kerf-node="getServerLink(server)"
               @click="goToServer(server)"
               class="table-cursor-pointer"
               :data-region="(server.region || 'xx').toLowerCase()"
@@ -392,10 +398,12 @@
 <script setup>
 import { ref, computed, inject, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { useDashboardReturn } from '../composables/useDashboardReturn.js'
 import { readKerf, filterNodes, accentStyle, accents } from '../utils/kerf.js'
 import KerfListRow from '../components/KerfListRow.vue'
 import KerfOverview from '../components/KerfOverview.vue'
 import { dashboardSnapshot, nextRefreshDelay } from '../utils/dashboardSnapshot.js'
+import { historyRefreshMs, reconcileServer, sampleTime, serverKey } from '../utils/dashboardRealtime.js'
 import TerminalHeader from '../components/TerminalHeader.vue'
 import ServerBarCard from '../components/ServerBarCard.vue'
 import ServerRingCard from '../components/ServerRingCard.vue'
@@ -440,6 +448,9 @@ let disposed = false
 let failures = 0
 let ratesRequested = false
 let refreshTimer = null
+let lastListRead = 0
+let visibilityEpoch = 0
+let allSitesRead = true
 let subscribedIds = ''
 const sysConfig = ref({
   show_price: true,
@@ -783,13 +794,10 @@ const getUpdateTime = (lastUpdated) => {
 const PLAYBACK_TICK_MS = 1000
 const MAX_BUFFER_SAMPLES_PER_SERVER = 600
 const playbackBuffers = new Map()
+const nodesByKey = computed(() => new Map(servers.value.map(row => [serverKey(row), row])))
 
 const getServerReportTimestamp = (server, fallback = null) => {
   return normalizeMetricTimestamp(server?.report_timestamp ?? server?.last_updated, fallback)
-}
-
-const getServerSampleTimestamp = (server) => {
-  return normalizeMetricTimestamp(server?.sample_timestamp ?? server?.timestamp ?? server?.last_updated, null)
 }
 
 const getServerDisplayTimestamp = (server) => {
@@ -798,7 +806,7 @@ const getServerDisplayTimestamp = (server) => {
 
 const withDisplayTiming = (server, displayTs = null, currentTs = Date.now()) => {
   const reportTs = getServerReportTimestamp(server, null)
-  const sampleTs = getServerSampleTimestamp(server) || displayTs || reportTs
+  const sampleTs = sampleTime(server) || displayTs || reportTs
   const ownTs = normalizeMetricTimestamp(displayTs, getServerDisplayTimestamp(server) || sampleTs || reportTs)
   const timed = {
     ...server,
@@ -829,18 +837,19 @@ const toLiveSample = (serverId, data, timestamp, reportTs) => {
   }
 }
 
-const queueLiveSamples = (serverId, samples, reportTs, { replayCachedReport = false, reportAgeMs = 0 } = {}) => {
-  if (!serverId || !Array.isArray(samples) || samples.length === 0) return
+const queueLiveSamples = (key, samples, reportTs, { replayCachedReport = false, reportAgeMs = 0 } = {}) => {
+  const current = nodesByKey.value.get(key)
+  if (!current || !samples.length) return
 
   const normalized = samples
-    .map(sample => toLiveSample(serverId, sample.data, sample.ts, reportTs))
+    .map(sample => toLiveSample(current.id, sample.data, sample.ts, reportTs))
     .filter(Boolean)
     .sort((a, b) => a.ts - b.ts)
 
   if (normalized.length === 0) return
 
-  const current = servers.value.find(s => s.id === serverId)
-  const currentTs = getServerSampleTimestamp(current)
+  const currentTs = sampleTime(current)
+  if (replayCachedReport && normalized.at(-1).ts < currentTs) return
   const currentDisplayTs = getServerDisplayTimestamp(current)
   const incoming = replayCachedReport
     ? normalized
@@ -854,9 +863,9 @@ const queueLiveSamples = (serverId, samples, reportTs, { replayCachedReport = fa
   if (playbackStartTs === null) return
 
   if (incoming.length === 1) {
-    playbackBuffers.delete(serverId)
+    playbackBuffers.delete(key)
     const sample = incoming[0]
-    applyServerSample(serverId, sample.data, sample.ts, playbackStartTs, reportTs)
+    applyServerSample(current, sample.data, sample.ts, playbackStartTs, reportTs)
     return
   }
 
@@ -867,11 +876,11 @@ const queueLiveSamples = (serverId, samples, reportTs, { replayCachedReport = fa
     seen.add(sample.ts)
     unique.push(sample)
   }
-  playbackBuffers.set(serverId, unique.slice(-MAX_BUFFER_SAMPLES_PER_SERVER))
-  applyPlaybackSamplesForServer(serverId, playbackStartTs)
+  playbackBuffers.set(key, unique.slice(-MAX_BUFFER_SAMPLES_PER_SERVER))
+  applyPlaybackSamplesForServer(key, playbackStartTs)
 }
 
-const queueLiveMessage = (msg, { replayCachedReport = false } = {}) => {
+const queueLiveMessage = (msg, { replayCachedReport = false, source } = {}) => {
   if (!msg || msg.type !== 'batchUpdate') return
 
   const messageReportTs = normalizeMetricTimestamp(msg.ts, Date.now())
@@ -899,7 +908,8 @@ const queueLiveMessage = (msg, { replayCachedReport = false } = {}) => {
         data
       })
     }
-    queueLiveSamples(update.serverId, liveSamples, reportTs, { replayCachedReport, reportAgeMs })
+    const key = serverKey({ source: source ?? update.source, id: update.serverId })
+    queueLiveSamples(key, liveSamples, reportTs, { replayCachedReport, reportAgeMs })
   }
 }
 
@@ -909,32 +919,27 @@ const replayLatestReportUpdates = (data) => {
   queueLiveMessage({ type: 'batchUpdate', ts: Date.now(), updates }, { replayCachedReport: true })
 }
 
-const applyServerSample = (serverId, data, sampleTs, displayTs, reportTs = null) => {
-  if (!serverId || !data) return
-  const idx = servers.value.findIndex(s => s.id === serverId)
-  const existing = idx >= 0 ? servers.value[idx] : null
+const applyServerSample = (existing, data, sampleTs, displayTs, reportTs = null) => {
   const currentReportTs = getServerReportTimestamp(existing, null)
   const nextReportTs = normalizeMetricTimestamp(reportTs, currentReportTs || now.value)
   const merged = withDisplayTiming({
     ...data,
-    id: serverId,
+    id: existing.id,
+    source: existing.source,
     report_timestamp: nextReportTs,
     last_updated: nextReportTs,
     sample_timestamp: sampleTs,
     timestamp: sampleTs
   }, displayTs, now.value)
 
-  if (idx >= 0) {
-    servers.value[idx] = { ...servers.value[idx], ...merged }
-  } else {
-    servers.value.push({ ...merged, name: serverId })
-  }
+  Object.assign(existing, merged)
 }
 
-const applyPlaybackSamplesForServer = (serverId, displayTs = null) => {
-  const samples = playbackBuffers.get(serverId)
+const applyPlaybackSamplesForServer = (key, displayTs = null) => {
+  const samples = playbackBuffers.get(key)
   if (!samples || samples.length === 0) return
-  const server = servers.value.find(s => s.id === serverId)
+  const server = nodesByKey.value.get(key)
+  if (!server) return
   const ownTs = normalizeMetricTimestamp(displayTs, getServerDisplayTimestamp(server))
   if (!ownTs) return
 
@@ -943,9 +948,9 @@ const applyPlaybackSamplesForServer = (serverId, displayTs = null) => {
     selected = samples.shift()
   }
   if (selected) {
-    applyServerSample(serverId, selected.data, selected.ts, ownTs, selected.reportTs)
+    applyServerSample(server, selected.data, selected.ts, ownTs, selected.reportTs)
   }
-  if (samples.length === 0) playbackBuffers.delete(serverId)
+  if (samples.length === 0) playbackBuffers.delete(key)
 }
 
 const applyPlaybackSamples = () => {
@@ -956,14 +961,21 @@ const applyPlaybackSamples = () => {
 
 const advanceServerClocks = () => {
   const currentTs = now.value
-  servers.value = servers.value.map(server => {
+  // Keep row identities stable. Only the clock and any buffered metrics change
+  // on a tick; rebuilding the row would recompute every historical chart.
+  for (const server of servers.value) {
     const reportTs = getServerReportTimestamp(server, null)
     const isOnline = reportTs && (currentTs - reportTs) < TIME.ONLINE_THRESHOLD_MS
-    const currentDisplayTs = getServerDisplayTimestamp(server) || getServerSampleTimestamp(server) || reportTs
+    const sampleTs = sampleTime(server)
+    const currentDisplayTs = getServerDisplayTimestamp(server) || sampleTs || reportTs
     const elapsedMs = getPlaybackElapsedMs(currentTs, server.current_timestamp, PLAYBACK_TICK_MS)
     const nextDisplayTs = isOnline && currentDisplayTs ? currentDisplayTs + elapsedMs : currentDisplayTs
-    return withDisplayTiming(server, nextDisplayTs, currentTs)
-  })
+    server.current_timestamp = currentTs
+    if (nextDisplayTs && sampleTs) {
+      server.display_timestamp = nextDisplayTs
+      server.sample_lag_seconds = Math.max(0, Math.floor((nextDisplayTs - sampleTs) / 1000))
+    }
+  }
   applyPlaybackSamples()
 }
 
@@ -1009,15 +1021,19 @@ const runDashboardTick = () => {
   advanceServerClocks()
   recomputeStats(now.value)
   if (currentView.value === 'map') drawMarkers()
+  // Live frames contain metrics for subscribed IDs only. Reconcile the roster
+  // and history once per bucket even if the socket never disconnects.
+  if (canAutoRefresh() && liveConnected.value && refreshTimer === null &&
+      now.value - lastListRead >= historyRefreshMs(sysConfig.value.latency_window)) {
+    refreshData()
+  }
 }
 
 const mergeServersIntoList = (rawServers) => {
-  const existingById = new Map(servers.value.map(s => [s.id, s]))
+  const existing = nodesByKey.value
   return rawServers.map(s => {
-    const prev = existingById.get(s.id)
-    const sampleTs = normalizeMetricTimestamp(s.sample_timestamp ?? s.timestamp ?? s.last_updated, getServerSampleTimestamp(prev))
-    const reportTs = normalizeMetricTimestamp(s.report_timestamp ?? s.last_updated, getServerReportTimestamp(prev, null))
-    return withDisplayTiming({ ...prev, ...s, sample_timestamp: sampleTs, report_timestamp: reportTs }, sampleTs, now.value)
+    const row = reconcileServer(existing.get(serverKey(s)), s)
+    return withDisplayTiming(row, getServerDisplayTimestamp(row) || sampleTime(row), now.value)
   })
 }
 
@@ -1043,7 +1059,7 @@ const canAutoRefresh = () => !disposed && !document.hidden &&
   !showLiveTimeoutModal.value && !liveConnectionClosedByUser.value
 
 function scheduleFallback() {
-  if (!canAutoRefresh() || (liveConnected.value && !loadFailed.value)) {
+  if (!canAutoRefresh() || (allSitesRead && liveConnected.value && !loadFailed.value)) {
     clearTimeout(refreshTimer)
     refreshTimer = null
     polling.value = false
@@ -1092,7 +1108,11 @@ function displayData(data) {
 
 async function refreshData() {
   if (refreshing.value || disposed) return
+  const epoch = visibilityEpoch
+  const obsolete = () => disposed || epoch !== visibilityEpoch
+  const firstLoad = !lastSync.value
   refreshing.value = true
+  lastListRead = Date.now()
   clearTimeout(refreshTimer)
   refreshTimer = null
   const bases = getApiBases()
@@ -1102,21 +1122,25 @@ async function refreshData() {
     if (multi) {
       sitesRemaining.value = bases.length
       data = await fetchServersAllWithProgress(partial => {
-        if (disposed) return
+        if (obsolete()) return
         sitesRemaining.value--
-        if (partial.received) displayData(partial)
+        allSitesRead = partial.received === bases.length
+        // Only progressive-render the first load. During refresh, don't make
+        // every slow site vanish each time the fastest one returns.
+        if (firstLoad && partial.received) displayData(partial)
         if (partial.corsErrorSites.length && !hasCorsError.value) hasCorsError.value = [...partial.corsErrorSites]
       })
+      if (obsolete()) return
+      if (!firstLoad) displayData(data)
     } else {
       data = await fetchServersAll(takeServerPrefetch())
-      if (disposed) return
+      if (obsolete()) return
       displayData(data)
       summary.save(stats.value, lastSync.value)
     }
-    if (disposed) return
-    if (failures) {
+    if (firstLoad || failures) {
       await nextTick()
-      if (disposed) return
+      if (obsolete()) return
       scheduleFilterMeasurement()
       if (currentView.value === 'map' && !mapInitialized.value) switchView('map')
     }
@@ -1125,22 +1149,27 @@ async function refreshData() {
       loadFinanceRates()
     }
     failures = 0
-    playbackBuffers.clear()
+    for (const [key, samples] of playbackBuffers) {
+      const row = nodesByKey.value.get(key)
+      if (!row || samples.at(-1)?.ts <= sampleTime(row)) playbackBuffers.delete(key)
+    }
     replayLatestReportUpdates(data)
-    const ids = JSON.stringify(servers.value.map(s => [s.source, s.id]))
+    const ids = JSON.stringify(servers.value.map(serverKey).sort())
     if (canAutoRefresh() && (ids !== subscribedIds || !liveSockets.length)) {
       subscribedIds = ids
       startLiveSocket()
     }
   } catch {
-    if (disposed) return
+    if (obsolete()) return
     failures++
     loadFailed.value = true
     isLoading.value = false
   } finally {
-    refreshing.value = false
-    sitesRemaining.value = 0
-    scheduleFallback()
+    if (!obsolete()) {
+      refreshing.value = false
+      sitesRemaining.value = 0
+      scheduleFallback()
+    }
   }
 }
 
@@ -1189,7 +1218,7 @@ const startLiveSocket = () => {
     return createLiveSocket('all', {
       replay: false,
       timeoutMinutes: sysConfig.value.frontend_ws_timeout_minutes,
-      onMessage: queueLiveMessage,
+      onMessage: msg => queueLiveMessage(msg, { source: bases[index] }),
       onTimeout: () => {
         showLiveTimeoutModal.value = true
       },
@@ -1218,13 +1247,23 @@ const continueLiveConnection = () => {
   liveSockets.forEach(socket => socket?.reconnect())
 }
 
+const startClock = () => {
+  if (disposed || document.hidden || timeUpdateInterval !== null) return
+  runDashboardTick()
+  timeUpdateInterval = setInterval(runDashboardTick, PLAYBACK_TICK_MS)
+}
+
 const handleVisibility = () => {
   if (document.hidden) {
+    visibilityEpoch++
+    refreshing.value = false
+    sitesRemaining.value = 0
+    clearInterval(timeUpdateInterval)
+    timeUpdateInterval = null
     stopLiveSockets()
-  } else if (showLiveTimeoutModal.value || liveConnectionClosedByUser.value) {
-    return
   } else {
-    refreshData()
+    startClock()
+    if (canAutoRefresh()) refreshData()
   }
 }
 
@@ -1352,12 +1391,9 @@ const drawMarkers = () => {
 
 const getServerLink = (server) => {
   const bases = getApiBases()
-  if (bases.length === 0) return `/server/${server.id}`
-  
+  const path = `/server/${encodeURIComponent(server.id)}`
   const apiIndex = bases.indexOf(server.source)
-  if (apiIndex === -1 || apiIndex === 0) return `/server/${server.id}`
-  
-  return `/server/${server.id}?apiIndex=${apiIndex}`
+  return apiIndex > 0 ? `${path}?apiIndex=${apiIndex}` : path
 }
 
 const goToServer = (server) => {
@@ -1375,6 +1411,7 @@ onMounted(async () => {
   financeCurrency.value = getStoredFinanceCurrency()
 
   await loadDashboardConfig()
+  if (disposed) return
   const rawSavedView = localStorage.getItem(viewKey())
   const savedView = normalizeDashboardView(rawSavedView, kerf.value.layout === 'list' ? 'bar' : sysConfig.value.display_mode)
   currentView.value = savedView
@@ -1395,11 +1432,9 @@ onMounted(async () => {
   document.addEventListener('click', closeFilterMoreOnOutsideClick)
   window.addEventListener('theme-options-changed', handleThemeOptionsChanged)
 
-  // 每秒更新 now 变量，使相对时间实时刷新
-  runDashboardTick()
-  timeUpdateInterval = setInterval(runDashboardTick, 1000)
+  startClock()
 
-  if (currentView.value === 'map' && !loadFailed.value) {
+  if (currentView.value === 'map' && !isLoading.value && !loadFailed.value && !mapInitialized.value) {
     switchView('map')
   }
 
@@ -1430,4 +1465,5 @@ onUnmounted(() => {
     window.myMap = null
   }
 })
+const rememberNode = useDashboardReturn({ currentFilter, query, nodeSort, lastSync, sitesRemaining })
 </script>

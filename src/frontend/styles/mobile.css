@@ -1,0 +1,175 @@
+/* Touch controls and compact node management */
+.kerf-tools,.kerf-controls-slot { display:contents }
+.kerf-tools-menu { display:flex; align-items:center; gap:inherit }
+.kerf-tools-button,.kerf-jump,body .kerf-admin-table .row-expand { display:none }
+.kerf-reset {
+  border:1px solid var(--border-color); background:var(--bg-card-solid); color:var(--text-primary);
+  border-radius:24px; font:12px var(--kerf-mono); padding:10px 15px; cursor:pointer; overflow-wrap:anywhere
+}
+/* Estimated card heights shift the return position on short node lists. */
+.view-panel:not(.high-density) .servers-grid > .server-card { content-visibility:visible; contain-intrinsic-size:none }
+.server-card-header { gap:10px }
+.server-card-header .status-label,.server-identity .country-os-icons { flex-shrink:0 }
+.server-card-header .status-label { white-space:nowrap }
+.server-identity,.server-name,.host-name,.host-name>span,.group-header,.card-badges,.badge,.kerf-brand {
+  min-width:0; overflow-wrap:anywhere
+}
+.server-meta,.server-meta .card-meta { flex-wrap:wrap; row-gap:6px }
+.kerf-row .identity b { overflow-wrap:anywhere }
+.kerf-tools-menu .lang-select-wrapper { min-width:0 }
+@media (max-width:800px) {
+  body .terminal-header { z-index:42 }
+  .kerf-brand { min-height:44px }
+  .terminal-header .kerf-brand span { max-width:none }
+  .terminal-header .kerf-tools-button,.kerf-jump {
+    display:inline-flex; justify-content:center; align-items:center; background:transparent;
+    min-width:42px; min-height:44px; border:none; font:500 13px var(--kerf-sans); color:var(--text-secondary)
+  }
+  .kerf-jump { padding:0 3px }
+  .kerf-tools-button[aria-expanded=true] { color:var(--text-primary) }
+  .kerf-tools-menu {
+    position:absolute; top:calc(100% - 2px); right:0; background:var(--bg-card-solid);
+    padding:12px; border:1px solid var(--border-color); box-shadow:0 12px 32px #0002;
+    border-radius:16px; display:none; width:min(248px,100%); max-height:68dvh; overflow:auto
+  }
+  .kerf-tools-menu.open { display:grid; gap:10px }
+  .kerf-tools-menu .lang-select { width:100%; padding:0 32px; height:42px; font-size:16px; color:var(--text-primary); border-color:var(--border-color) }
+  .kerf-tools-menu .lang-select-icon { left:12px }
+  .kerf-tools-menu .lang-select-chevron { display:block; right:12px }
+  .kerf-tools-menu .theme-toggle { width:100% }
+  .kerf-tools-menu .theme-btn { height:40px; flex:1 }
+  .terminal-header .admin-link-header { justify-content:center; width:42px; min-height:42px }
+  .terminal-header .theme-config-btn { width:100% }
+  .terminal-header .theme-config-btn:after { content:attr(title); text-transform:none }
+  .kerf-admin { display:flex; align-items:center; min-height:38px; padding:0 14px }
+  .kerf-dashboard .kerf-counts { padding:2px 10px; gap:0 6px; font-size:12px; min-height:40px }
+  .kerf-counts button { min-width:31px; min-height:38px }
+  .kerf-dashboard .kerf-hero { padding:32px 0 24px }
+  .kerf-hero .kerf-notice { font-size:13px }
+  .kerf-overview .kerf-terminal { font-size:12px }
+  .kerf-sync,.kerf-traffic-lights { font-size:11px }
+  .kerf-sync { padding-top:6px; margin-top:5px }
+  .kerf-sync button { min-height:38px; padding-left:6px; font-size:12px }
+  .kerf-host { min-height:43px }
+  .kerf-host>span:nth-child(n+5) { font-size:11px }
+  .kerf-columns button { min-height:35px }
+  .kerf-prompt input { font-size:16px; min-height:40px }
+  .kerf-prompt input::placeholder { font-size:13px }
+  .kerf-dashboard .toggle-btn,.kerf-detail .time-selector .time-btn { min-height:38px; font-size:12px; padding:5px 7px }
+  .kerf-dashboard .filter-tag { min-height:36px; padding:6px 12px }
+  .kerf-dashboard .stat-main-value,.kerf-dashboard .stat-main-value span { font-size:11px }
+  .kerf-dashboard .server-card:hover { transform:none }
+  .kerf-dashboard .server-card .server-name { line-height:1.35 }
+  .kerf-detail .time-selector { overscroll-behavior-x:contain; scrollbar-width:none; padding:3px }
+  .kerf-detail .time-selector .time-btn { flex:1 1 0; min-width:0; padding-inline:1px; letter-spacing:0 }
+  .kerf-detail .back-btn { min-height:42px }
+  .kerf-detail .nav-bar { padding:10px 0; margin-bottom:10px; gap:10px }
+  .kerf-detail .host-card-header { padding:6px 2px 14px; align-items:flex-start; flex-wrap:nowrap }
+  .kerf-detail .host-name { font-size:18px; line-height:1.4; align-items:baseline }
+  .kerf-detail .host-name .country-os-icons { flex-shrink:0; align-self:flex-start; margin-top:4px }
+  .kerf-detail .status-badge { flex-shrink:0; padding:4px 7px; font-size:12px; border-radius:8px }
+  .kerf-detail .sysinfo-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:14px }
+  .kerf-detail .sysinfo-item { padding:4px 2px; min-width:0 }
+  .kerf-detail .sysinfo-label { color:var(--text-secondary); font-size:12px; letter-spacing:0; margin-bottom:4px }
+  .kerf-detail .sysinfo-value { line-height:1.5; word-break:normal; overflow-wrap:anywhere; font-size:13px }
+  .kerf-detail .charts-container { grid-template-columns:minmax(0,1fr) }
+  .kerf-detail .chart-card-header { flex-wrap:wrap; padding:14px; gap:8px }
+  .kerf-detail .chart-body { padding:10px }
+  .kerf-detail :is(.ping-indicator,.net-indicator,.load-avg-row) { flex-wrap:wrap; gap:6px 10px; overflow-wrap:anywhere }
+  .kerf-detail .chart-header-actions { max-width:100% }
+  body .btn,.admin-container .tab-btn { min-height:40px }
+  body .modal-close,body .password-toggle { min-width:40px; min-height:40px }
+  .admin-container .toolbar { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:8px }
+  .admin-container .toolbar:has(.toolbar-custom-input) { grid-template-columns:1fr 1fr }
+  .admin-container .toolbar-input,.admin-container .toolbar-select-wrapper:has(.toolbar-custom-input) { grid-column:1/-1 }
+  .admin-container .toolbar :is(.toolbar-input,.toolbar-select,.toolbar-select-wrapper) { width:100%; min-width:0 }
+  .admin-container .toolbar .toolbar-custom-input { min-width:0; flex:1 0 40% }
+  .admin-container .toolbar .btn { padding-inline:12px; margin:0 }
+  .admin-container .batch-actions { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px }
+  .admin-container .batch-actions button { margin:0; padding:6px 2px; white-space:normal; overflow-wrap:anywhere; font-size:12px; justify-content:center }
+  .admin-container .settings-save-bar { bottom:max(8px,env(safe-area-inset-bottom)); padding:8px }
+  .settings-save-bar .btn { justify-content:center }
+  .admin-container .settings-section { padding:16px; min-width:0 }
+  #tab-theme-store .theme-current-thumb { width:50px; height:50px; flex:0 0 50px }
+  #tab-theme-store .theme-current-card { padding:10px; gap:10px }
+  #tab-theme-store .theme-current-title-row { gap:6px }
+  #tab-theme-store .theme-current-meta { overflow-wrap:anywhere }
+  #tab-theme-store .kerf-open { min-height:40px; padding:6px 11px }
+  body .kerf-editor .check,body .kerf-editor .swatches label { min-height:38px }
+  body .kerf-editor .fields { gap:20px; padding:16px }
+  body .kerf-editor header,body .kerf-editor footer { padding:10px 14px; gap:6px }
+  body .kerf-editor footer button { padding-inline:12px }
+  body .kerf-editor .check input[type=checkbox] { width:19px; height:19px }
+  body .modal-dialog { max-width:calc(100% - 24px); max-height:92dvh; padding:16px; overscroll-behavior:contain }
+  body .modal-header { position:sticky; top:-16px; z-index:5; background:var(--bg-card-solid); padding:8px 0; margin:-8px 0 14px }
+  body .modal-title { min-width:0; overflow-wrap:anywhere }
+  body .modal-footer { flex-wrap:wrap; padding-top:12px }
+  body .modal-footer button { margin:0 }
+  body:has(.modal-overlay.active,.kerf-editor[open]),body.theme-config-open { overflow:hidden }
+  body :is(.toolbar-input,.toolbar-select,.form-input,.login-input,.form-select,.form-textarea,.kerf-prompt input) {
+    min-height:42px; font-size:16px; scroll-margin-block:72px 95px
+  }
+  .modal-dialog .form-group { min-width:0 }
+  body .container { padding-bottom:max(24px,env(safe-area-inset-bottom)) }
+  body .drawer-footer { padding-bottom:max(16px,env(safe-area-inset-bottom)) }
+}
+@media(max-width:380px) {
+  .kerf-overview .kerf-counts { gap:0 3px; padding-inline:8px; font-size:11px }
+  .kerf-counts button { min-width:27px }
+  .kerf-terminal .kerf-host { font-size:11px; grid-template-columns:14px minmax(0,1fr) 16% 14% 27% }
+  .kerf-host>span:nth-child(n+5) { font-size:10px }
+  .kerf-dashboard .toggle-btn { min-width:0; padding:5px 4px; font-size:11px }
+  .admin-container .toolbar { grid-template-columns:1fr 1fr }
+  .admin-container .toolbar .toolbar-select-wrapper { grid-column:1/-1 }
+  .admin-container .toolbar .btn { justify-content:center }
+  .modal-dialog .form-row { flex-wrap:wrap }
+  .modal-dialog .form-row .form-group { flex:1 1 100% }
+  .admin-container .settings-section { padding:14px }
+  #tab-theme-store .theme-current-thumb { display:none }
+  .kerf-detail .time-selector .time-btn { font-size:11px }
+  .kerf-detail .host-card { padding:12px }
+  .kerf-detail .sysinfo-value { font-size:12px }
+}
+
+/* Reflow the existing table cells so selection, copying and drag handles still use one DOM. */
+@media(max-width:900px) {
+  #tab-servers .table-wrapper { border:0; overflow:visible; background:none }
+  body .kerf-admin-table, .kerf-admin-table tbody { display:block; min-width:0 }
+  .kerf-admin-table thead { display:none }
+  body .kerf-admin-table .server-row {
+    display:grid; grid-template-columns:32px minmax(0,1fr) auto 34px; align-items:center;
+    background:var(--bg-card-solid); padding:9px 10px 10px; border:1px solid var(--border-color);
+    border-radius:16px; margin-bottom:12px
+  }
+  body .kerf-admin-table .server-row.drag-over { border-color:var(--text-primary) }
+  body .kerf-admin-table .server-row:has(.server-checkbox:checked) { border-color:var(--border-active); background:var(--bg-hover) }
+  body .kerf-admin-table .server-row td { border:0; padding:0; min-width:0; overflow-wrap:anywhere }
+  .kerf-admin-table .server-row .drag-handle { grid-area:1 / 4; display:grid; place-items:center; height:42px; font-size:17px }
+  .kerf-admin-table .server-row .row-select { display:flex; align-items:center; min-height:42px }
+  .kerf-admin-table .server-row .server-checkbox { width:18px; height:18px; accent-color:var(--text-primary); margin:0 0 0 3px }
+  .kerf-admin-table .row-title { grid-area:1 / 2 }
+  .kerf-admin-table .row-status { grid-area:1 / 3; white-space:nowrap; padding-left:6px }
+  .kerf-admin-table .server-name-link { display:flex; min-height:42px; align-items:center; font-size:15px; padding:4px 5px 4px 0 }
+  .kerf-admin-table .country-os-icons { flex:none }
+  .kerf-admin-table .server-info { gap:6px }
+  .kerf-admin-table .row-address { grid-area:2 / 2 / auto / -1 }
+  .kerf-admin-table .server-ip-list { max-width:100%; font:12px var(--kerf-mono) }
+  .kerf-admin-table .server-ip-line { min-height:28px; align-items:center }
+  .kerf-admin-table .server-ip-value { white-space:normal }
+  .kerf-admin-table .row-extra { display:none; grid-column:1/-1 }
+  body .kerf-admin-table .expanded-row .row-extra {
+    display:flex; justify-content:space-between; gap:14px; align-items:center;
+    border-top:1px solid var(--border-color); padding:8px 4px
+  }
+  .kerf-admin-table .row-extra::before { content:attr(data-label); color:var(--text-muted); flex:none; font-size:12px }
+  .kerf-admin-table .row-extra :is(.note-text,.spec-text) { max-width:70%; white-space:normal; text-align:right }
+  body .kerf-admin-table .server-row .row-actions {
+    grid-column:1/-1; display:flex; align-items:center; justify-content:space-between;
+    border-top:1px solid var(--border-color); padding-top:8px; margin-top:8px
+  }
+  body .kerf-admin-table .row-expand { display:flex; gap:5px; border:none; padding:0 8px; background:none; font-size:13px; color:var(--text-secondary) }
+  .kerf-admin-table .expanded-row .row-expand svg { transform:rotate(180deg) }
+  .kerf-admin-table .action-btns { gap:10px }
+  .kerf-admin-table .action-btns button { margin:0; width:42px; height:40px }
+  .admin-container .kerf-admin-table .action-btns svg { width:17px; height:17px }
+}

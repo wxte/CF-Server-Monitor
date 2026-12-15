@@ -133,7 +133,15 @@
           @delete="openDeleteModal"
         />
 
-        <SettingsPanel
+        <div v-if="!settingsReady && ['settings', 'themeStore'].includes(activeTab)" class="empty-state" role="status">
+          <template v-if="settingsLoadFailed">
+            {{ trans.kerfConfigError }}
+            <button type="button" class="btn" @click="loadSettings">{{ trans.refresh }}</button>
+          </template>
+          <div v-else class="loading-spinner-small"></div>
+        </div>
+
+        <SettingsPanel v-if="settingsReady"
           ref="settingsPanelRef"
           :trans="trans"
           :settings="settings"
@@ -167,7 +175,7 @@
           @open-db-modal="openDbModal"
         />
 
-        <ThemeStorePanel
+        <ThemeStorePanel v-if="settingsReady"
           :trans="trans"
           :active-tab="activeTab"
           :selected-api-index="selectedApiIndex"
@@ -959,6 +967,10 @@ const loginForm = ref({ username: '', password: '' })
 const loginError = ref('')
 const loginLoading = ref(false)
 const adminSiteLoading = ref(false)
+const settingsReady = ref(false)
+const settingsLoadFailed = ref(false)
+let settingsLoadVersion = 0
+let savedThemeJson = ''
 const activeTab = ref('servers')
 const servers = ref([])
 const selectedServers = ref([])
@@ -1512,9 +1524,14 @@ const loadLatestAgentVersion = async () => {
 }
 
 const loadSettings = async () => {
+  const version = ++settingsLoadVersion
+  const index = selectedApiIndex.value
+  settingsReady.value = false
+  settingsLoadFailed.value = false
   try {
-    const result = await adminApiForSite({ action: 'get_settings' })
-    if (!result.error) {
+    const result = await http.postByIndex('/admin/api', { action: 'get_settings' }, index, { timeoutMs: DEFAULT_REQUEST_TIMEOUT_MS })
+    if (version !== settingsLoadVersion || index !== selectedApiIndex.value) return
+    if (!result.error && isPlainObject(result.data?.settings) && Object.keys(result.data.settings).length) {
       const data = result.data
       const settingsData = data.settings || {}
       settings.value = {
@@ -1586,14 +1603,22 @@ const loadSettings = async () => {
       apiSecret.value = data.api_secret || ''
       // 只有已保存到服务端的自动发现开关才提供复制安装命令，避免复制出当前并未生效的命令
       savedAutoDiscovery.value = settings.value.auto_discovery
+      savedThemeJson = settings.value.theme_options
+      settingsReady.value = true
+    } else {
+      settingsLoadFailed.value = true
     }
   } catch (e) {
+    if (version !== settingsLoadVersion || index !== selectedApiIndex.value) return
+    settingsLoadFailed.value = true
     console.error('[ERROR] Load settings failed:', e)
   }
 }
 
 const handleThemeOptionsApplied = (themeOptions) => {
   settings.value.theme_options = formatThemeOptions(themeOptions)
+  savedThemeJson = settings.value.theme_options
+  if (selectedApiIndex.value === 0) appConfig.theme_options = themeOptions
   applyMikusThemeOptions(themeOptions)
 }
 
@@ -1607,7 +1632,7 @@ watch(
 )
 
 const saveSettings = async () => {
-  if (saving.value) return
+  if (!settingsReady.value || saving.value) return
 
   validationError.value = null
 
@@ -1718,6 +1743,7 @@ const saveSettings = async () => {
 
   const data = {
     action: 'save_settings',
+    theme_scope: settings.value.theme_options === savedThemeJson ? 'preserve' : undefined,
     settings: {
       site_title: settings.value.site_title,
       custom_bg: settings.value.custom_bg,

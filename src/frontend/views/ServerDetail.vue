@@ -5,7 +5,7 @@
     <div v-if="detailFailed" class="kerf-wait" role="alert">
       <p>{{ currentLang.startsWith('zh') ? '暂时无法读取节点数据' : 'Could not load node data' }}</p>
       <button type="button" class="btn btn-primary" @click="init">{{ trans.refresh }}</button>
-      <router-link to="/" class="back-btn">{{ trans.back }}</router-link>
+      <router-link to="/" class="back-btn" @click.capture="returnToDashboard">{{ trans.back }}</router-link>
     </div>
     <div v-else-if="loading" class="loading-state">
       <div class="loading-spinner"></div>
@@ -15,7 +15,7 @@
     <template v-else>
     
     <div class="nav-bar">
-      <router-link to="/" class="back-btn">
+      <router-link to="/" class="back-btn" @click.capture="returnToDashboard">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <polyline points="15 18 9 12 15 6"></polyline>
         </svg>
@@ -423,11 +423,19 @@ import { formatDateTime, normalizeTimestamp as normalizeMetricTimestamp } from '
 import useTheme from '../composables/useTheme'
 import { isDisabledProbeMetric } from '../utils/server.js'
 import { resolvePlaybackCursor } from '../utils/playback.js'
+import { readKerf, accents, accentStyle } from '../utils/kerf.js'
 import { applyMikusThemeOptions } from '../utils/themeOptions.js'
 
 const route = useRoute()
 const router = useRouter()
-import { readKerf, accents, accentStyle } from '../utils/kerf.js'
+
+// Reuse the list entry so the phone's Back gesture won't reopen this detail.
+const returnToDashboard = event => {
+  if (window.history.state?.back !== '/' || event.defaultPrevented || event.button !== 0 ||
+      event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+  event.preventDefault()
+  router.back()
+}
 const appConfig = inject('appConfig', null)
 const kerf = computed(() => readKerf(appConfig?.theme_options))
 function applyMainLine(dataset) {
@@ -580,7 +588,9 @@ const timeOptions = computed(() => {
   ]
 })
 
-const isOnline = computed(() => isServerOnline(server.value))
+// A stopped probe must age out even if the socket stays open and no more events arrive.
+const now = ref(Date.now())
+const isOnline = computed(() => isServerOnline(server.value, now.value))
 
 const cpuPercent = computed(() => (parseFloat(server.value.cpu) || 0).toFixed(1))
 
@@ -674,14 +684,14 @@ const hasGpuData = computed(() => gpuInfoList.value.length > 0)
 const isExpired = computed(() => {
   if (!server.value.expire_date) return false
   const expTime = new Date(server.value.expire_date).getTime()
-  return isNaN(expTime) ? false : expTime < Date.now()
+  return isNaN(expTime) ? false : expTime < now.value
 })
 
 const expireDaysText = computed(() => {
   if (!server.value.expire_date) return ''
   const expTime = new Date(server.value.expire_date).getTime()
   if (isNaN(expTime)) return ''
-  const diff = expTime - Date.now()
+  const diff = expTime - now.value
   const days = Math.ceil(diff / (1000 * 3600 * 24))
   return days > 0 ? `${days}${days === 1 ? trans.value.day : trans.value.days}` : trans.value.expired
 })
@@ -859,7 +869,7 @@ const formatUptime = (bootTime) => {
   const bootTimeMs = parseBootTimeToMs(bootTime)
   if (!bootTimeMs) return 'N/A'
   
-  const diffMs = Date.now() - bootTimeMs
+  const diffMs = now.value - bootTimeMs
   
   if (diffMs < 0) return 'N/A'
   
@@ -1012,14 +1022,13 @@ const syncProbeChartVisibility = () => {
       // 与 WSS 保持一致：字段不存在(undefined)或为 false 时不显示；
       // null 表示超时，仍需保留在图表中，不能当作“无数据”隐藏。
       const noReport = value === undefined
+      const wasUnavailable = dataset.disabledProbe || dataset.noDataProbe
       dataset.disabledProbe = disabled
       dataset.noDataProbe = noReport
-      // Only force hide if disabled by config; otherwise preserve user's legend toggle
-      if (disabled || noReport) {
-        dataset.hidden = true
-        if (typeof chart.setDatasetVisibility === 'function') {
-          chart.setDatasetVisibility(item.datasetIndex, false)
-        }
+      // Restore lines when the first sample arrives, without undoing ordinary legend toggles.
+      if (disabled || noReport || wasUnavailable) {
+        dataset.hidden = disabled || noReport
+        chart.setDatasetVisibility(item.datasetIndex, !dataset.hidden)
       }
     }
     chart.update('none')
@@ -1386,6 +1395,7 @@ const clearDiskIoChart = () => {
 
 const loadAllHistory = async (hours) => {
   const request = ++historyRequest
+  const revision = statusRevision
   historyFailed.value = false
   try {
     const allData = await fetchAllHistory(serverId, hours, apiIndex.value)
@@ -1483,6 +1493,13 @@ const loadAllHistory = async (hours) => {
       syncProbeChartVisibility()
     }
 
+    // History and the socket start together. A slow history response may predate the last live point.
+    if (canRefresh() && revision !== statusRevision && isRealtimeHistoryRange()) {
+      const sampleTime = normalizeMetricTimestamp(server.value.sample_timestamp ?? server.value.last_updated)
+      const reportTime = normalizeMetricTimestamp(server.value.last_updated)
+      if (sampleTime) appendRealtimeSampleCharts(server.value, sampleTime)
+      if (reportTime) appendReportChartsThrottled(server.value, reportTime)
+    }
     displayedHours = hours
     updateAllChartTimeUnits(hours)
     historyLoaded.value = true
@@ -1573,12 +1590,12 @@ const appendDataToChart = (chart, datasetIndex, timestamp, value, isPing = false
   chart.update('none')
 }
 
-const STATIC_FIELDS = ['id', 'name', 'region', 'arch', 'os', 'kernel_version', 'cpu_info', 'cpu_cores', 'gpu_info', 'expire_date', 'server_group', 'traffic_limit', 'net_rx_monthly', 'net_tx_monthly', 'boot_time', 'timestamp', 'ip_v4', 'ip_v6']
+const STATIC_FIELDS = ['id', 'name', 'region', 'arch', 'os', 'kernel_version', 'cpu_info', 'cpu_cores', 'expire_date', 'server_group', 'traffic_limit', 'net_rx_monthly', 'net_tx_monthly', 'boot_time', 'timestamp', 'ip_v4', 'ip_v6']
 const REALTIME_SAMPLE_FIELDS = new Set([
   'cpu', 'ram_total', 'ram_used', 'swap_total', 'swap_used',
   'net_in_speed', 'net_out_speed', 'disk'
 ])
-const TIMING_FIELDS = new Set(['last_updated', 'sample_timestamp'])
+const TIMING_FIELDS = new Set(['sample_timestamp'])
 
 const appendLoadChartData = (timestamp, loadAvg) => {
   const chart = charts.load
@@ -1799,7 +1816,18 @@ const fetchCurrentStatus = async (incomingData, options = {}) => {
     } = options
     let data = incomingData
     if (!data) {
+      const revision = statusRevision
       data = await fetchServerDetail(serverId, apiIndex.value)
+      // A late response must not undo a new live report or resume a suspended view.
+      if (revision !== statusRevision) return
+      if (data && chartsReady.value && normalizeMetricTimestamp(data.last_updated, 0) <
+        normalizeMetricTimestamp(server.value.last_updated, 0)) {
+        // D1 can lag live metrics. Only apply fields omitted from the broadcast payload.
+        for (const key of STATIC_FIELDS) {
+          if (key !== 'timestamp' && hasOwn(data, key)) server.value[key] = data[key]
+        }
+        return
+      }
     }
     if (!data || disposed) return
 
@@ -1822,7 +1850,7 @@ const fetchCurrentStatus = async (incomingData, options = {}) => {
       markDiskIoDataAvailable(data)
       loading.value = false
     }
-    syncProbeChartVisibility()
+    if (mergeMode !== 'sample') syncProbeChartVisibility()
 
     if (data.last_updated && chartsReady.value && isRealtimeHistoryRange()) {
       const dataTimestamp = new Date(data.last_updated).getTime()
@@ -1830,8 +1858,8 @@ const fetchCurrentStatus = async (incomingData, options = {}) => {
       if (chartMode === 'report' || chartMode === 'all') appendReportChartsThrottled(data, dataTimestamp)
     }
 
-    if (data.last_updated) {
-      lastUpdateText.value = formatTimestamp(data.last_updated)
+    if (mergeMode !== 'sample') {
+      lastUpdateText.value = formatTimestamp(server.value.last_updated)
     }
     return data
   } catch (e) {
@@ -1841,11 +1869,11 @@ const fetchCurrentStatus = async (incomingData, options = {}) => {
 }
 
 const setTimeRange = (hours) => {
-  clearLatestReportReplayTimers()
   if (hours > 24 && !isAdminLoggedIn()) {
     showLoginModal.value = true
     return
   }
+  clearLatestReportReplayTimers()
   currentHours.value = hours
   loadAllHistory(hours)
 }
@@ -1861,36 +1889,77 @@ const goToLogin = () => {
 let liveSocket = null
 let liveConnectionClosedByUser = false
 
+let statusRevision = 0
+let clockTimer = null
+let lastSnapshot = 0
+
+const canRefresh = () => !disposed && !document.hidden &&
+  !showLiveTimeoutModal.value && !liveConnectionClosedByUser
+
+const refreshSnapshot = async () => {
+  lastSnapshot = Date.now()
+  const detail = await fetchCurrentStatus()
+  if (detail && canRefresh()) replayLatestReportUpdates(detail)
+}
+
+const tick = () => {
+  if (!canRefresh()) return
+  now.value = Date.now()
+  // Refresh monthly totals and boot time (not in WS samples) infrequently on a healthy connection.
+  const interval = liveSocket?.isConnected ? 300_000 : 30_000
+  if (now.value - lastSnapshot >= interval) refreshSnapshot()
+}
+
+const suspend = () => {
+  statusRevision++
+  clearInterval(clockTimer)
+  clockTimer = null
+  clearLatestReportReplayTimers()
+  liveSocket?.close()
+  liveSocket = null
+}
+
+const resume = (initial = false) => {
+  if (!canRefresh() || clockTimer !== null) return
+  now.value = Date.now()
+  lastSnapshot = now.value
+  clockTimer = setInterval(tick, 10_000)
+  liveSocket = createLiveSocket(String(serverId), {
+    replay: false,
+    timeoutMinutes: frontendWsTimeoutMinutes.value,
+    onMessage: handleLiveMessage,
+    onTimeout: () => {
+      showLiveTimeoutModal.value = true
+      suspend()
+    }
+  }, apiIndex.value)
+  if (!initial) refreshSnapshot()
+}
+
 const handleVisibility = () => {
-  if (!liveSocket) return
-  if (document.hidden) {
-    clearLatestReportReplayTimers()
-    liveSocket.close()
-  } else if (showLiveTimeoutModal.value || liveConnectionClosedByUser) {
-    return
-  } else {
-    liveSocket.reconnect()
-  }
+  if (document.hidden) suspend()
+  else resume()
 }
 
 const closeLiveConnection = () => {
   showLiveTimeoutModal.value = false
   liveConnectionClosedByUser = true
-  liveSocket?.close()
+  suspend()
 }
 
 const continueLiveConnection = () => {
   showLiveTimeoutModal.value = false
   liveConnectionClosedByUser = false
-  liveSocket?.reconnect()
+  resume()
 }
 
 const handleLiveMessage = (msg) => {
   if (!msg || msg.type !== 'batchUpdate') return
   const updates = Array.isArray(msg.updates) ? msg.updates : []
   const matchedUpdates = updates.filter(update => update && String(update.serverId) === String(serverId))
-  if (matchedUpdates.length === 0) return
+  if (!canRefresh() || matchedUpdates.length === 0) return
 
+  statusRevision++
   clearLatestReportReplayTimers()
   const messageTs = normalizeMetricTimestamp(msg.ts, Date.now())
   for (const update of matchedUpdates) {
@@ -1936,22 +2005,11 @@ const init = async () => {
   if (disposed) return
   initCharts()
   chartsReady.value = true
-  await loadAllHistory(currentHours.value)
-  if (disposed) return
-  replayLatestReportUpdates(initialData)
-
-  liveSocket = createLiveSocket(String(serverId), {
-    replay: false,
-    timeoutMinutes: frontendWsTimeoutMinutes.value,
-    onMessage: handleLiveMessage,
-    onTimeout: () => {
-      showLiveTimeoutModal.value = true
-    },
-    onStatus: ({ connected }) => {}
-  }, apiIndex.value)
-
+  const revision = statusRevision
   document.addEventListener('visibilitychange', handleVisibility)
-  if (document.hidden) handleVisibility()
+  resume(true)
+  await loadAllHistory(currentHours.value)
+  if (canRefresh() && statusRevision === revision) replayLatestReportUpdates(initialData)
 }
 
 onMounted(() => {
@@ -1962,8 +2020,7 @@ onUnmounted(() => {
   disposed = true
   cancelAnimationFrame(historyFrame)
   document.removeEventListener('visibilitychange', handleVisibility)
-  if (liveSocket) liveSocket.close()
-  clearLatestReportReplayTimers()
+  suspend()
   lastGpuSignature = ''
   safeDestroyCharts()
 })

@@ -39,7 +39,7 @@
           <div class="theme-current-title-row">
             <span class="theme-current-name">{{ currentThemeLabel }}</span>
             <span class="theme-inuse-badge">● {{ trans.themeStoreInUse }}</span>
-            <KerfSettings v-if="!canResetToDefault" :key="selectedApiIndex" :settings="settings"
+            <KerfSettings v-if="!canResetToDefault && !applyingThemeId" :key="selectedApiIndex" :settings="settings"
               :api-index="selectedApiIndex" @saved="onKerfSaved" />
           </div>
           <div class="theme-current-meta">
@@ -415,14 +415,8 @@ const visibleThemes = computed(() => {
   return [...filtered].sort((a, b) => getStars(b.stars) - getStars(a.stars))
 })
 
-// Derive the appearance payload from the shared APPEARANCE_FIELDS constant so it
-// always stays in sync with the backend. The theme store re-sends appearance on
-// every apply/switch/Mikus toggle, and the backend overwrites the whole
-// appearance_options row — any omitted field would be wiped (e.g. custom_bg_mobile).
-// NOTE: this relies on props.settings carrying the current value for every field in
-// APPEARANCE_FIELDS. If a field is added to APPEARANCE_FIELDS later, make sure it is
-// also populated in the get_settings mapping in views/admin/index.vue, otherwise it
-// will be sent as '' here and effectively reset on save.
+// Older Workers replace the entire appearance row on save. Keep sending all
+// fields for compatibility, while newer Workers only change the theme selector.
 const buildAppearanceSettings = (themeOptions) => {
   const source = props.settings || {}
   const settings = {}
@@ -813,6 +807,7 @@ const saveThemeUrl = async (themeUrl, applyingId) => {
 
     const result = await adminApi({
       action: 'save_settings',
+      theme_scope: 'switch',
       settings: {
         ...buildAppearanceSettings(themeOptions),
         theme_url: themeUrl
@@ -825,7 +820,7 @@ const saveThemeUrl = async (themeUrl, applyingId) => {
     }
 
     emit('theme-applied', themeUrl)
-    emit('theme-options-applied', themeOptions)
+    emit('theme-options-applied', result.data?.theme_options || themeOptions)
     showThemeMessage(
       getSafeExternalUrl(themeUrl) ? props.trans.themeAppliedStarTip : props.trans.themeApplied
     )
@@ -850,6 +845,7 @@ const saveMikusTheme = async (enabled, applyingId) => {
 
     const result = await adminApi({
       action: 'save_settings',
+      theme_scope: 'switch',
       settings: {
         ...buildAppearanceSettings(themeOptions),
         theme_url: ''
@@ -862,7 +858,7 @@ const saveMikusTheme = async (enabled, applyingId) => {
     }
 
     emit('theme-applied', '')
-    emit('theme-options-applied', themeOptions)
+    emit('theme-options-applied', result.data?.theme_options || themeOptions)
     showThemeMessage(props.trans.themeApplied)
   } catch (e) {
     showThemeMessage(e.message || props.trans.themeApplyFailed)

@@ -238,6 +238,44 @@ test('Kerf saves through the admin API without replacing other appearance fields
   });
 });
 
+test('Stale dashboard and Kerf tabs only change their own settings and receive the merged values', async () => {
+  const existing = { future_option: { enabled: true }, color_preset: 'default', three_net_panel_count: 3 };
+  await seedSettings({}, { site_title: 'Original', theme_options: existing });
+  const save = (theme_scope, theme_options) =>
+    adminCall({ action: 'save_theme_options', theme_scope, theme_options });
+  const kerf = { accent: 'blue', notice: 'A\nB', show_terminal: false };
+  const drawer = { color_preset: 'ocean', three_net_panel_count: 0 };
+  const first = await save('kerf', { ...existing, kerf });
+  assert.deepEqual(first.data.theme_options, { ...existing, kerf });
+  const second = await save('dashboard', { ...existing, ...drawer, kerf: { notice: 'stale' } });
+  assert.deepEqual(second.data.theme_options, { ...existing, ...drawer, kerf });
+  const third = await save('kerf', { ...existing, kerf: { ...kerf, notice: '' } });
+  const merged = { ...existing, ...drawer, kerf: { ...kerf, notice: '' } };
+  assert.deepEqual(third.data.theme_options, merged);
+  assert.equal((await save('kerf', { kerf: [] })).status, 400);
+  assert.equal((await save('unrecognized', {})).status, 400);
+  assert.deepEqual(await readSetting('appearance_options'), { site_title: 'Original', theme_options: merged });
+  const full = await save(undefined, { replacement: true });
+  assert.deepEqual(full.data.theme_options, { replacement: true });
+  assert.deepEqual((await readSetting('appearance_options')).theme_options, { replacement: true });
+});
+
+test('Site settings and theme switches preserve previously saved Kerf settings from another tab', async () => {
+  const theme_options = { kerf: { show_map: false, accent: 'green' }, three_net_panel_count: 2 };
+  await seedSettings({ jwt_secret: JWT_SECRET }, { site_title: 'Old', theme_options });
+  const save = (theme_scope, site_title, stale) => adminCall({
+    action: 'save_settings', theme_scope,
+    settings: { site_title, theme_url: '', appearance_options: { theme_options: stale } }
+  });
+  assert.equal((await save('preserve', 'New', {})).status, 200);
+  assert.deepEqual(await readSetting('appearance_options'), { site_title: 'New', theme_options });
+  const enabled = await save('switch', 'Stale', { mikus: 1 });
+  assert.deepEqual(enabled.data.theme_options, { ...theme_options, mikus: 1 });
+  const disabled = await save('switch', 'Stale', {});
+  assert.deepEqual(disabled.data.theme_options, theme_options);
+  assert.deepEqual(await readSetting('appearance_options'), { site_title: 'New', theme_options });
+});
+
 test('旧版纯服务器数组备份仍然可以导入', async () => {
   await seedSettings({ is_public: 'true' }, {});
 

@@ -8,12 +8,13 @@
       </svg>
     </template>
     <label><b>$</b><input ref="input" v-model="line" spellcheck="false" autocomplete="off" maxlength="180"
-      aria-label="Kerf command" placeholder="help" @keydown.up.prevent="recall(-1)" @keydown.down.prevent="recall(1)" @keydown.esc="input.blur()"></label>
+      aria-label="Kerf command" enterkeyhint="go" autocapitalize="off" autocorrect="off" placeholder="help" @keydown.up.prevent="recall(-1)" @keydown.down.prevent="recall(1)" @keydown.esc="input.blur()"></label>
   </form>
 </template>
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { filterNodes, validRows } from '../utils/kerf'
+import { currentPing, probeValue } from '../utils/dashboardRealtime.js'
 import { useTheme } from '../composables/useTheme'
 import { currentLang } from '../utils/i18n'
 import { getThreeNetPanelCount } from '../utils/themeOptions'
@@ -29,9 +30,14 @@ let cursor = 0
 const zh = computed(() => currentLang.value.startsWith('zh'))
 const routes = ['ct','cu','cm','bd','node_1','node_2','node_3','node_4']
 const series = (server, key) => {
+  if (probeValue(server['loss_' + key]) === false) return []
   const samples = Array.isArray(server.ping) && props.config.show_three_net_details
-    ? server.ping.map(p => p?.[key]) : []
-  return samples.some(validPing) ? samples : [server['ping_' + key]]
+    ? server.ping.map(p => probeValue(p?.[key])) : []
+  const latest = currentPing(server['ping_' + key], samples)
+  if (latest === false || latest === null) return []
+  if (samples.length) samples[samples.length - 1] = latest
+  else samples.push(latest)
+  return samples
 }
 const validPing = value => Number.isFinite(value) && value > 0
 const paths = computed(() => {
@@ -51,10 +57,19 @@ function ping(cmd, arg) {
   const find = name => filterNodes(props.servers, name.replace(/^"|"$/g,''))[0]
   const nodes = diff ? names.map(find) : filterNodes(props.servers, arg).slice(0,20)
   if (!nodes.length || nodes.includes(undefined)) return zh.value ? '没有匹配的节点' : 'No matching nodes'
-  const keys = routes.filter(key => nodes.every(s => series(s,key).some(validPing))).slice(0,getThreeNetPanelCount(props.config.theme_options))
-  if (!keys.length) return zh.value ? '暂无可比较的延迟数据' : 'No matching samples'
-  if (diff) comparison.value = nodes.map(s => series(s,keys[0]))
-  return nodes.map(s => s.name + ' · ' + (diff ? keys.slice(0,1) : keys).map(k => k.toUpperCase() + ' ' + series(s,k).filter(validPing).at(-1) + 'ms').join('  ')).join('\n')
+  const reports = nodes.map(node => routes.map(key => ({ key, values: series(node,key) })))
+  const common = diff && routes.find((_,i) => reports.every(report => report[i].values.length))
+  if (diff && !common) return zh.value ? '暂无可比较的延迟数据' : 'No matching samples'
+  if (diff) comparison.value = reports.map(report => report.find(row => row.key === common).values)
+  return reports.map((report, i) => {
+    const readings = report.filter(row => diff ? row.key === common : row.values.length)
+      .slice(0,getThreeNetPanelCount(props.config.theme_options))
+      .map(({ key, values }) => {
+        const value = values.at(-1)
+        return key.toUpperCase() + ' ' + (validPing(value) ? value + 'ms' : zh.value ? '超时' : 'Timeout')
+      })
+    return nodes[i].name + ' · ' + (readings.join('  ') || '—')
+  }).join('\n')
 }
 function run() {
   const text = line.value.trim()

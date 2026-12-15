@@ -76,7 +76,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { currentLang, useTranslation } from '../../../utils/i18n'
-import { adminApi } from '../../../utils/api'
+import { http, DEFAULT_REQUEST_TIMEOUT_MS } from '../../../utils/http'
 import { accents, kerfDefaults, readKerf, validRows } from '../../../utils/kerf'
 const props = defineProps({ settings: Object, apiIndex: Number })
 const emit = defineEmits(['saved'])
@@ -116,13 +116,15 @@ async function save() {
   try {
     const raw = options()
     const theme_options = { ...raw, kerf: { ...(typeof raw.kerf === 'object' ? raw.kerf : {}), ...draft.value } }
-    const result = await adminApi({ action: 'save_theme_options', theme_options }, props.apiIndex)
+    const result = await http.postByIndex('/admin/api', {
+      action: 'save_theme_options', theme_scope: 'kerf', theme_options
+    }, props.apiIndex, { timeoutMs: DEFAULT_REQUEST_TIMEOUT_MS })
     if (result.error || !result.data?.success) {
       error.value = trans.value[result.error] || result.error || trans.value.saveFailed
       return
     }
-    emit('saved', theme_options)
-    dialog.value.close()
+    emit('saved', result.data.theme_options || theme_options)
+    dialog.value?.close()
   } catch (e) {
     error.value = e instanceof SyntaxError ? trans.value.invalidThemeOptionsFormat : trans.value.saveFailed
   } finally {

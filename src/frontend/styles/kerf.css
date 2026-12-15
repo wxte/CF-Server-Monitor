@@ -323,7 +323,8 @@ body.light :is(.kerf-dashboard,.kerf-detail) { --kerf-accent:var(--kerf-day) }
 [data-country=color] :is(.filter-tag img,.flag-img) { filter:none }
 [data-country=grey] :is(.filter-tag img,.flag-img) { filter:grayscale(1) }
 .kerf-hero p,.kerf-credit { white-space:pre-wrap; overflow-wrap:anywhere }
-.kerf-hero h1 { overflow-wrap:anywhere }
+/* Avoid blocking taps on map markers beside the title and subtitle. */
+.kerf-hero h1,.kerf-hero p { width:fit-content; max-width:100%; margin-inline:auto; overflow-wrap:anywhere }
 .kerf-hero .kerf-notice { width:fit-content; max-width:100%; padding:8px 15px; margin:0 auto 17px; font-size:13px; border:1px solid var(--border-color); border-radius:12px; background:var(--bg-card-solid) }
 .kerf-compact { max-width:790px; margin:auto }
 .kerf-compact .kerf-sync { border:0; margin:0; padding:0 }

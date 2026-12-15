@@ -2,8 +2,8 @@
   <button
     type="button"
     class="admin-link-header theme-config-btn"
-    aria-label="Theme Config"
-    title="Theme Config"
+    :aria-label="trans.theme"
+    :title="trans.theme"
     @click="openModal"
   >
     <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -24,7 +24,7 @@
       <div v-if="modalOpen" class="theme-config-overlay">
       <div class="theme-config-drawer" role="dialog" aria-modal="true">
         <div class="drawer-header">
-          <div class="modal-title">$ Theme Config</div>
+          <div class="modal-title">{{ trans.theme }}</div>
           <button type="button" class="modal-close" :aria-label="trans.close" @click="closeModal">✕</button>
         </div>
 
@@ -88,7 +88,7 @@
 
 <script setup>
 import { inject, onUnmounted, ref } from 'vue'
-import { http } from '../utils/http'
+import { http, DEFAULT_REQUEST_TIMEOUT_MS } from '../utils/http'
 import { useTranslation } from '../utils/i18n'
 import { STORAGE } from '../utils/constants'
 import {
@@ -194,13 +194,15 @@ const saveConfig = async () => {
 
   const themeOptions = buildDraftOptions()
   saving.value = true
-  const result = await http.post('/api/theme_options', { theme_options: themeOptions }, { autoRedirect: false })
+  const result = await http.post('/api/theme_options', {
+    theme_scope: 'dashboard', theme_options: themeOptions
+  }, { autoRedirect: false, timeoutMs: DEFAULT_REQUEST_TIMEOUT_MS })
   saving.value = false
 
-  if (result.error) {
+  if (result.error || !result.data?.success) {
     errorMessage.value = result.status === 401
       ? trans.value.themeConfigLoginRequired
-      : `${trans.value.saveFailed}${result.error}`
+      : `${trans.value.saveFailed}${result.error || trans.value.operationFailed}`
     return
   }
 

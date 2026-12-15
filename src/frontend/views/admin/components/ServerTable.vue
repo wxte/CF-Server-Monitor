@@ -31,13 +31,13 @@
 
     <div class="batch-actions">
       <button @click="$emit('batch-edit')" class="btn btn-blue" :disabled="selectedServers.length === 0">{{ trans.batchEdit }}</button>
-      <button @click="$emit('batch-delete')" class="btn btn-red">{{ trans.batchDelete }}</button>
+      <button @click="$emit('batch-delete')" class="btn btn-red" :disabled="selectedServers.length === 0">{{ trans.batchDelete }}</button>
       <button @click="$emit('toggle-select-all')" class="btn">{{ trans.toggleAll }}</button>
       <button @click="$emit('refresh-cache')" class="btn" :disabled="cacheRefreshing">{{ cacheRefreshing ? trans.loading : trans.refreshCache }}</button>
     </div>
 
     <div class="table-wrapper">
-      <table class="terminal-table">
+      <table class="terminal-table kerf-admin-table">
         <thead>
           <tr>
             <th class="table-center-cell col-width-35">
@@ -66,6 +66,7 @@
             v-for="server in servers"
             :key="server.id"
             class="server-row"
+            :class="{ 'expanded-row': expanded.has(server.id) }"
             :data-server-id="server.id"
           >
             <td
@@ -77,8 +78,8 @@
               @pointerup="handlePointerUp"
               @pointercancel="handlePointerCancel"
             >⋮⋮</td>
-            <td class="table-center-cell"><input type="checkbox" class="server-checkbox" :value="server.id" :checked="selectedServers.includes(server.id)" @change="$emit('toggle-server', server.id)"></td>
-            <td>
+            <td class="table-center-cell"><label class="row-select"><input type="checkbox" class="server-checkbox" :aria-label="server.name" :value="server.id" :checked="selectedServers.includes(server.id)" @change="$emit('toggle-server', server.id)"></label></td>
+            <td class="row-title">
               <div class="server-info">
                 <span v-if="server.region && server.region !== 'xx'" class="country-os-icons">
                   <img :src="getPublicAssetUrl('flags/' + getFlagRegionCode(server.region) + '.svg')" :alt="server.region" class="flag-img">
@@ -94,7 +95,7 @@
                 >{{ server.name }}</a>
               </div>
             </td>
-            <td>
+            <td class="row-address">
               <div
                 v-if="getServerIpRows(server).length"
                 class="server-ip-list"
@@ -111,51 +112,56 @@
               </div>
               <span v-else>-</span>
             </td>
-            <td>{{ server.server_group || trans.default }}</td>
-            <td>
+            <td class="row-extra" :data-label="trans.group">{{ server.server_group || trans.default }}</td>
+            <td class="row-extra" :data-label="trans.tags">
               <div v-if="splitTags(server.tags).length" class="tag-list admin-tag-list">
                 <span v-for="(tag, index) in splitTags(server.tags)" :key="tag" :class="['badge', 'badge-tag', tagColorClass(index)]">{{ tag }}</span>
               </div>
               <span v-else>-</span>
             </td>
-            <td>
+            <td class="row-extra" :data-label="trans.note">
               <span
                 class="note-text"
                 :class="{ 'note-copied': copiedNoteServerId === server.id }"
                 @click.stop="$emit('copy-note', server)"
               >{{ server.note || '-' }}</span>
             </td>
-            <td>
+            <td class="row-extra" :data-label="trans.price">
               <span
                 class="spec-text"
                 :class="{ 'spec-copied': isSpecCopied(server, 'price') }"
                 @click.stop="emitCopySpec(server, 'price', formatServerPrice(server))"
               >{{ formatServerPrice(server) }}</span>
             </td>
-            <td><span class="date-text">{{ server.expire_date || '-' }}</span></td>
-            <td>
+            <td class="row-extra" :data-label="trans.expirationDate"><span class="date-text">{{ server.expire_date || '-' }}</span></td>
+            <td class="row-extra" :data-label="trans.autoRenewal">
               <span
                 class="renewal-text"
               >{{ isServerAutoRenewal(server) ? trans.enabled : trans.disabled }}</span>
             </td>
-            <td>
+            <td class="row-extra" :data-label="trans.traffic">
               <span
                 class="spec-text"
                 :class="{ 'spec-copied': isSpecCopied(server, 'traffic_limit') }"
                 @click.stop="emitCopySpec(server, 'traffic_limit', server.traffic_limit ? formatBytes(server.traffic_limit * 1024 * 1024 * 1024) : '')"
               >{{ server.traffic_limit ? formatBytes(server.traffic_limit * 1024 * 1024 * 1024) : '-' }}</span>
             </td>
-            <td>
+            <td class="row-extra" :data-label="trans.agentVersion">
               <span
                 class="spec-text"
                 :class="[getAgentVersionClass(server.agent_version), { 'spec-copied': isSpecCopied(server, 'agent_version') }]"
                 @click.stop="emitCopySpec(server, 'agent_version', server.agent_version)"
               >{{ server.agent_version || '●' }}</span>
             </td>
-            <td>
+            <td class="row-status">
               <span :style="{ color: server.is_online ? 'var(--accent-green)' : 'var(--accent-red)' }" class="font-bold">{{ (server.is_online ? '● ' + trans.online : '● ' + trans.offline).toUpperCase() }}</span>
             </td>
-            <td>
+            <td class="row-actions">
+              <button class="btn row-expand" type="button" :aria-expanded="expanded.has(server.id)"
+                @click="toggleRow(server.id)">
+                {{ expanded.has(server.id) ? trans.collapse : trans.expand }}
+                <svg width="14" height="14" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
               <div class="action-group">
                 <div class="action-btns">
                   <button @click="$emit('copy-cmd', server.id)" class="btn btn-icon btn-green" :aria-label="trans.copy"><svg viewBox="0 0 24 24"><path v-if="copiedServerId === server.id" d="m4 12 5 5L20 6"/><path v-else d="M9 8h11v13H9zM15 5V3H4v13h2"/></svg></button>
@@ -202,6 +208,13 @@ const emit = defineEmits([
   'drag-start', 'drop', 'toggle-server', 'copy-note',
   'copy-spec', 'copy-cmd', 'edit', 'delete'
 ])
+
+const expanded = ref(new Set())
+function toggleRow(id) {
+  if (expanded.value.has(id)) expanded.value.delete(id)
+  else expanded.value.add(id)
+}
+watch(() => props.selectedApiIndex, () => expanded.value.clear())
 
 const POINTER_DRAG_THRESHOLD = 6
 const CUSTOM_SERVER_GROUP_VALUE = '__custom__'

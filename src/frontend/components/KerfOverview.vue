@@ -13,7 +13,7 @@
       <p v-if="options.hero_subtitle">{{ options.hero_subtitle }}</p>
       <div class="kerf-counts">
         <b>{{ stats.online }} {{ trans.online }}</b><span>·</span><b>{{ stats.offline }} {{ trans.offline }}</b>
-        <span v-if="regions.length">—</span>
+        <span v-if="regions.length" class="kerf-region-sep">—</span>
         <button v-for="code in regions.slice(0, 5)" :key="code" type="button"
           :aria-pressed="filter === code.toLowerCase()" @click="$emit('region', code)">{{ code }}</button>
         <button v-if="regions.length > 5" type="button" @click="jumpToNodes">+{{ regions.length - 5 }}</button>
@@ -33,7 +33,7 @@
             {{ key === 'memory' ? 'MEM' : key.toUpperCase() }}{{ sort === key ? ' ↓' : '' }}
           </button>
         </div>
-        <router-link v-for="(s, index) in ranked" :key="(s.source || '') + s.id" class="kerf-line kerf-host" :to="link(s)">
+        <router-link v-for="(s, index) in ranked" :key="(s.source || '') + s.id" class="kerf-line kerf-host" :to="link(s)" :data-kerf-node="'report:' + link(s)">
           <span>{{ index + 1 }}.</span>
           <span>{{ s.name }} <small>{{ s.region?.toUpperCase() }}</small></span>
           <span>{{ metric(s, 'cpu').toFixed(1) }}%</span>
@@ -80,7 +80,7 @@ const sort = ref('traffic')
 const sortLabels = computed(() => ({ cpu: trans.value.kerfCpu, memory: trans.value.kerfMemory, traffic: trans.value.kerfTraffic }))
 const regions = computed(() => [...new Set(props.servers.map(s => String(s.region || '').toUpperCase()).filter(c => c && c !== 'XX'))])
 const places = MAP.places.split(';').map(item => [item.slice(0, 2), ...item.slice(2).split(',').map(Number)])
-const onlineRegions = computed(() => new Set(props.servers.filter(s => isServerOnline(s)).map(s => s.region?.toUpperCase())))
+const onlineRegions = computed(() => new Set(props.servers.filter(s => isServerOnline(s, s.current_timestamp || Date.now())).map(s => s.region?.toUpperCase())))
 const markers = computed(() => places.filter(([code]) => regions.value.includes(code)))
 // Kerf's Natural Earth map uses a four-cell bitmask per hex digit.
 let land = ''
@@ -97,6 +97,6 @@ function metric(server, key) {
   if (key === 'cpu') return Number(server.cpu) || 0
   return (Number(server.net_in_speed) || 0) + (Number(server.net_out_speed) || 0)
 }
-const ranked = computed(() => props.servers.filter(s => isServerOnline(s))
+const ranked = computed(() => props.servers.filter(s => isServerOnline(s, s.current_timestamp || Date.now()))
   .sort((a, b) => metric(b, sort.value) - metric(a, sort.value)).slice(0, limit.value))
 </script>
