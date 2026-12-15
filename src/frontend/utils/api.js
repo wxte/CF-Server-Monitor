@@ -288,9 +288,14 @@ export const isServerOnline = (server, now = Date.now()) => {
 
 // Prefetch only anonymous data. Never consume credentials or trigger a redirect
 // while the site's access policy is still loading.
-export const prefetchPublicServers = async () => {
+export const prefetchPublicServers = async (earlyServers) => {
   const baseUrl = getApiBases()[0]
   try {
+    if (earlyServers) {
+      const initial = await earlyServers
+      if (initial.error && initial.status > 0 && initial.status < 500) return null
+      return { ...initial, baseUrl }
+    }
     const res = await fetch(baseUrl + '/api/servers', {
       credentials: 'omit', signal: AbortSignal.timeout(DASHBOARD_TIMEOUT_MS)
     })

@@ -9,6 +9,29 @@
   <link rel="apple-touch-icon" href="favicon.png">
   <link rel="manifest" href="manifest.json">
   <meta name="apiBase" content="">
+  <script>
+    // Start only the anonymous, same-origin home requests before downloading
+    // the entry bundle. Use the regular cookie modes and no custom auth headers.
+    ;(() => {
+      if (location.pathname !== '/' || !['', '#', '#/'].includes(location.hash.split('?')[0])) return
+      if (document.querySelector('meta[name="apiBase"]').content.trim()) return
+      try {
+        if (['jwt_token', 'turnstile_token', 'turnstile_verified'].some(key => localStorage.getItem(key))) return
+        if (!window.AbortSignal?.timeout) return
+        const read = (path, credentials) => fetch(location.origin + path, {
+          credentials, signal: AbortSignal.timeout(5000)
+        }).then(async response => response.ok
+          ? { data: await response.json(), status: response.status }
+          : { error: true, status: response.status }
+        ).catch(error => ({ error: true, status: 0, timeout: error.name === 'TimeoutError' }))
+        window.__KERF_STARTUP__ = {
+          at: Date.now(),
+          config: read('/api/config', 'include'),
+          servers: read('/api/servers', 'omit')
+        }
+      } catch { /* Storage unavailable: use the regular startup path. */ }
+    })()
+  </script>
 </head>
 <body>
   <div id="loading" role="status">

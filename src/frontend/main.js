@@ -10,7 +10,7 @@ import './styles/kerfList.css'
 import { STORAGE } from './utils/constants'
 import { applyDefaultLanguage, currentLang, loadLanguage, normalizeLanguagePreference, resolveLanguagePreference, translations } from './utils/i18n'
 import { http, DASHBOARD_TIMEOUT_MS, DEFAULT_REQUEST_TIMEOUT_MS } from './utils/http'
-import { initConfig, hasMultipleApiBases } from './utils/config'
+import { initConfig, hasConfiguredApiBase, hasMultipleApiBases } from './utils/config'
 import { prefetchPublicServers, LAST_AGENT_VERSION, LAST_WORKERS_VERSION, VERSION, normalizeLiveSocketTimeoutMinutes } from './utils/api'
 import { resolveDisplayMode } from './utils/displayMode'
 import { applyCustomColors, getMikusAssetUrl, isMikusThemeEnabled, normalizeThemeOptions, setMikusThemeClass } from './utils/themeOptions'
@@ -77,9 +77,12 @@ const applyStartupThemeOptions = (config) => {
   }
 }
 
-async function fetchConfig() {
+async function fetchConfig(earlyConfig) {
   try {
-    let result = await http.get('/api/config', { includeAuth: true, includeTurnstile: true, autoRedirect: false, timeoutMs: DASHBOARD_TIMEOUT_MS })
+    // Count an early network failure as the first attempt, not an extra timeout.
+    let result = await (earlyConfig ?? http.get('/api/config', {
+      includeAuth: true, includeTurnstile: true, autoRedirect: false, timeoutMs: DASHBOARD_TIMEOUT_MS
+    }))
 
     // 超时或 403：清掉可疑的 Turnstile 缓存，不带 header 重试走 bypass 路径
     if (result.error && (result.status === 0 || result.status >= 500) && !result.timeout) {
@@ -325,8 +328,14 @@ async function initApp() {
   const isAdmin = isAdminPath() || currentHash.startsWith('#admin') || currentHash.startsWith('#/admin')
 
   const dashboard = !isAdmin && ['', '#', '#/'].includes(currentHash.split('?')[0])
-  const prefetch = dashboard && !isMultipleMode && !localStorage.getItem(STORAGE.JWT_TOKEN) && !localStorage.getItem(STORAGE.TURNSTILE_TOKEN)
-    ? prefetchPublicServers() : null
+  const anonymousHome = dashboard && !isMultipleMode && !localStorage.getItem(STORAGE.JWT_TOKEN) &&
+    !localStorage.getItem(STORAGE.TURNSTILE_TOKEN) && !localStorage.getItem(STORAGE.TURNSTILE_VERIFIED)
+  // Consume once. If the app was suspended while starting, fetch fresh data.
+  const pending = window.__KERF_STARTUP__
+  delete window.__KERF_STARTUP__
+  const early = anonymousHome && !hasConfiguredApiBase() && pending &&
+    Date.now() - pending.at < DASHBOARD_TIMEOUT_MS ? pending : null
+  const prefetch = anonymousHome ? prefetchPublicServers(early?.servers) : null
 
   // Warm static resources while config is in flight. The site still decides
   // the final locale and access policy before we render anything.
@@ -380,7 +389,7 @@ async function initApp() {
       config = { turnstile_enabled: false, turnstile_login_enabled: false, turnstile_site_key: '', turnstile_api_index: 0, version: '', last_workers_version: '', last_agent_version: '', verified: false, is_public: true, authorization: false, site_title: '', display_mode: 'bar', preferred_theme: 'auto', default_language: 'auto', frontend_ws_timeout_minutes: 0, theme_options: {} }
     }
   } else {
-    config = await fetchConfig()
+    config = await fetchConfig(early?.config)
   }
 
   if (!isMultipleMode && typeof config.is_public !== 'boolean') {
