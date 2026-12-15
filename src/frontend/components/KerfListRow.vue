@@ -1,5 +1,5 @@
 <template>
-  <article v-row-enter class="kerf-row" :class="{ 'is-off': !isOnline, 'no-latency': !sysConfig.showLatency }">
+  <article v-row-enter class="kerf-row" :class="{ 'is-off': !isOnline, 'no-report': !reporting, 'no-latency': !sysConfig.showLatency }">
     <router-link class="row-link" :to="to">
       <div class="identity">
         <div class="nm">
@@ -15,7 +15,7 @@
             <OsIcon v-if="!osLow" :os="server.os" />
           </span>
         </div>
-        <div class="sub" :title="summary">
+        <div v-if="reporting" class="sub" :title="summary">
           <span class="metrics">
             <span v-for="part in parts" :key="part.label" :class="part.tone">
               <span v-if="part.label" class="label">{{ part.label }}</span>{{ part.text }}
@@ -25,6 +25,10 @@
           <span v-if="osName && osLow" class="sub-os" :title="osTitle"><OsIcon :os="server.os" /></span>
         </div>
       </div>
+      <div v-if="!reporting" class="report-state">
+        <span :class="{ warn: isOnline }">{{ reportStatus() }}</span>
+        <span v-if="expiry" :class="expiry.tone" :title="expireDateTitle">{{ expiry.text }}</span>
+      </div>
     </router-link>
     <div class="system" :title="osTitle">
       <OsIcon v-if="osName" :os="server.os" />
@@ -33,12 +37,10 @@
         <small v-if="server.arch">{{ server.arch }}</small>
       </div>
     </div>
-    <KerfLatencyLines v-if="sysConfig.showLatency" :server="server" :sys-config="sysConfig" :to="to" :reporting="reporting" />
-    <div class="rate">
-      <template v-if="reporting">
-        <span>↓ {{ rateShort(server.net_in_speed) }}</span>
-        <span>↑ {{ rateShort(server.net_out_speed) }}</span>
-      </template>
+    <KerfLatencyLines v-if="reporting && sysConfig.showLatency" :server="server" :sys-config="sysConfig" :to="to" :reporting="reporting" />
+    <div v-if="reporting" class="rate">
+      <span>↓ {{ rateShort(server.net_in_speed) }}</span>
+      <span>↑ {{ rateShort(server.net_out_speed) }}</span>
     </div>
     <span class="go" aria-hidden="true">→</span>
   </article>
@@ -49,7 +51,7 @@ import { computed, ref, watch } from 'vue'
 import { useServerCardData } from '../composables/useServerCardData'
 import { currentLang } from '../utils/i18n'
 import { normalizeTimestamp } from '../utils/time'
-import { rateShort } from '../utils/kerf'
+import { rateShort, regionLabel } from '../utils/kerf'
 import KerfLatencyLines from './KerfLatencyLines.vue'
 import OsIcon from './OsIcon.vue'
 import KerfStatusDot from './KerfStatusDot.vue'
@@ -59,8 +61,7 @@ const { kerf, regionCode, getPublicAssetUrl, isOnline, status, currentTime, cpuP
   diskPercent, trafficLimitSummary, expireDateTitle } = useServerCardData(props)
 
 const zh = computed(() => currentLang.value.startsWith('zh'))
-const country = computed(() => /^[a-z]{2}$/i.test(regionCode.value) && regionCode.value !== 'xx'
-  ? props.server.region.toUpperCase() : '')
+const country = computed(() => regionLabel(props.server.region))
 const failedFlag = ref('')
 const osName = computed(() => String(props.server.os || '').replace('GNU/Linux ', '')
   .replace(/\s*\([^)]*\)\s*$/, '').replace(/\s+LTS$/, ''))
@@ -106,7 +107,6 @@ const expiry = computed(() => {
 
 const pct = n => Number.isFinite(n) ? Math.round(n) + '%' : '—'
 const parts = computed(() => {
-  if (!reporting.value) return [{ label: '', text: reportStatus(), tone: isOnline.value ? 'warn' : 'bad' }]
   const items = [
     { label: 'CPU', text: pct(props.server.cpu == null ? null : cpuPercent.value) },
     { label: zh.value ? '内存' : 'RAM', text: pct(props.server.ram_total > 0 ? ramPercent.value : null) }
@@ -147,7 +147,17 @@ const vRowEnter = {
 .row-link { display:block; color:inherit; text-decoration:none }
 .row-link::after { content:''; position:absolute; inset:0 }
 .row-link:focus-visible::after { outline:2px solid var(--text-secondary); outline-offset:-2px }
-.kerf-row.no-latency { grid-template-columns:minmax(0,1fr) 96px 16px }
+.kerf-row:is(.no-latency,:has(> .no-probes)) { grid-template-columns:minmax(0,1fr) 96px 16px }
+/* Only the probe column opens latency. Include its vertical padding in the hit area. */
+.kerf-row > .lines { align-self:stretch; z-index:1; margin-block:-14px; padding-block:14px }
+.kerf-row > .no-probes { display:none }
+.kerf-row.no-report { grid-template-columns:minmax(0,1fr) 16px; contain-intrinsic-size:auto 24px }
+.no-report .row-link { display:flex; align-items:center; gap:12px; min-height:24px }
+.no-report .identity { flex:1; min-width:0 }
+.report-state {
+  display:flex; flex-direction:column; align-items:flex-end; max-width:55%; text-align:right;
+  font:12px/18px var(--kerf-sans); color:var(--text-secondary); overflow-wrap:anywhere
+}
 .identity { position:relative; container-type:inline-size }
 .nm { display:flex; align-items:center; gap:10px; font-weight:500; font-size:17px; line-height:24px }
 .nm .kerf-status-dot { margin-left:5px }
@@ -181,13 +191,17 @@ const vRowEnter = {
 .go { font-size:18px; color:var(--text-muted) }
 @media(min-width:1024px) {
   .kerf-row { grid-template-columns:minmax(0,1fr) 150px 340px 104px 16px; gap:28px }
-  .kerf-row.no-latency { grid-template-columns:minmax(0,1fr) 150px 104px 16px }
+  .kerf-row:is(.no-latency,:has(> .no-probes)) { grid-template-columns:minmax(0,1fr) 150px 104px 16px }
+  .kerf-row.no-report { grid-template-columns:minmax(0,1fr) 150px 16px }
   .system { display:flex }
   .inline-os,.sub-os { display:none }
 }
 @media(max-width:768px) {
   .kerf-row { grid-template-columns:minmax(0,1fr) 132px 60px; gap:8px; padding:14px 2px; contain-intrinsic-size:auto 43px }
-  .kerf-row.no-latency { grid-template-columns:minmax(0,1fr) auto }
+  .kerf-row:is(.no-latency,:has(> .no-probes)) { grid-template-columns:minmax(0,1fr) auto }
+  .kerf-row.no-report { grid-template-columns:minmax(0,1fr); padding-block:10px; contain-intrinsic-size:auto 32px }
+  .no-report .row-link { min-height:32px }
+  .report-state { font-size:var(--node-small) }
   .go,.wide { display:none }
   .nm { font:var(--node-font); gap:var(--node-gap) }
   .inline-os { margin-left:0 }

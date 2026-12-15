@@ -26,8 +26,8 @@
       </h1>
       <div class="node-state">
         <span class="country-os-icons">
-          <template v-if="server.region && server.region !== 'xx'">
-            <small v-if="kerf.country_style === 'text'" class="kerf-country">{{ server.region.toUpperCase() }}</small>
+          <template v-if="getFlagRegionCode(server.region)">
+            <small v-if="kerf.country_style === 'text'" class="kerf-country">{{ server.region.trim().toUpperCase() }}</small>
             <img v-else :src="getPublicAssetUrl('flags/' + getFlagRegionCode(server.region) + '.svg')" :alt="server.region" class="flag-img">
           </template>
           <OsIcon v-if="server.os" :os="server.os" />

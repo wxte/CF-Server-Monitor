@@ -3,7 +3,7 @@
     :aria-label="server.name + ' · ' + trans.latencyTab + ' · ' + lanes.map(row => row.title).join(', ')">
     <div v-for="row in lanes" :key="row.key" class="lane" :title="row.title" :aria-label="row.title">
       <span class="probe">{{ row.short }}</span>
-      <span class="spark"><KerfTrend v-if="sysConfig.show_three_net_details" compact :points="row.points" /></span>
+      <span class="spark"><KerfTrend v-if="sysConfig.show_three_net_details" compact :points="row.points" :reading="row.ping" /></span>
       <span class="reading" :class="row.tone"><span v-ping-bump="row.points.at(-1)?.ping">{{ row.ms }}</span><i v-if="row.loss">·{{ row.loss }}</i></span>
     </div>
   </router-link>
@@ -29,7 +29,7 @@ const lanes = computed(() => {
     const lossText = Number.isFinite(loss) ? (loss < 10 ? Math.round(loss * 10) / 10 : Math.round(loss)) + '%' : ''
     const title = [label + ' ' + formatPingValue(ping), lossText && (zh.value ? '丢包 ' : 'Loss ') + lossText].filter(Boolean).join(' · ')
     const tone = ping === 0 || loss >= 5 ? 'bad' : loss >= 1 ? 'warn' : ''
-    return { key, title, short: compactProbeLabel(label), ms, loss: lossText, tone, points }
+    return { key, title, short: compactProbeLabel(label), ping, ms, loss: lossText, tone, points }
   })
 })
 

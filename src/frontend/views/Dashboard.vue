@@ -118,7 +118,7 @@
                   :data-kerf-node="getServerLink(server)"
                   @click="goToServer(server, $event)" @keydown.enter.self.prevent="goToServer(server)"
                   tabindex="0" class="table-cursor-pointer" :class="{ 'is-off': !listMetrics.online(server) }"
-                  :data-region="(server.region || 'xx').toLowerCase()"
+                  :data-region="region(server)"
                 >
                   <td class="table-center-cell">
                     <KerfStatusDot :state="nodeStatus(server, listMetrics.online(server))" />
@@ -129,13 +129,10 @@
                       :reporting="nodeStatus(server, listMetrics.online(server)) === 'online'" />
                   </td>
                   <td>
-                    <span v-if="kerf.country_style !== 'text' && server.region && server.region !== 'xx'" class="country-os-icons">
+                    <span v-if="kerf.country_style !== 'text' && region(server)" class="country-os-icons">
                       <img :src="getPublicAssetUrl('flags/' + getFlagRegionCode(server.region) + '.svg')" :alt="server.region" class="flag-img">
                     </span>
-                    <span v-else-if="!server.region" class="country-os-icons">
-                      <span class="flag-fallback">🏳️</span>
-                    </span>
-                    {{ (server.region || 'XX').toUpperCase() }}
+                    {{ regionLabel(server.region) || '—' }}
                   </td>
                   <td>
                     <span class="table-system-info">
@@ -232,7 +229,7 @@
 import { ref, computed, inject, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useDashboardReturn } from '../composables/useDashboardReturn.js'
-import { readKerf, filterNodes, nodeStatus, latencyLink, accentStyle, listGroups as collectGroups, listSummary } from '../utils/kerf.js'
+import { readKerf, regionLabel, filterNodes, nodeStatus, latencyLink, accentStyle, listGroups as collectGroups, listSummary } from '../utils/kerf.js'
 import KerfListSummary from '../components/KerfListSummary.vue'
 import KerfListRow from '../components/KerfListRow.vue'
 import KerfLatencyLines from '../components/KerfLatencyLines.vue'
@@ -351,7 +348,7 @@ const groupServers = computed(() => listGroup.value !== null
   ? servers.value.filter(s => (s.server_group || '') === listGroup.value)
   : servers.value)
 const stats = computed(() => listSummary(groupServers.value, listMetrics.online))
-const region = s => s.region && s.region.toLowerCase() !== 'xx' ? s.region.toLowerCase() : 'unknown'
+const region = s => regionLabel(s.region).toLowerCase()
 // A short result (especially a single table row) must not clamp the viewport
 // to the end of the page. Reserve only the height that was already visible.
 function keepDeckPosition() {
@@ -377,7 +374,7 @@ const selectListGroup = async name => {
 }
 watch([listGroups, sitesRemaining, lastSync], ([groups, remaining, synced]) => {
   if (remaining || !synced) return
-  if (listGroup.value !== null && !groups.some(g => g.name === listGroup.value)) listGroup.value = null
+  if (listGroup.value !== null && (groups.length < 2 || !groups.some(g => g.name === listGroup.value))) listGroup.value = null
   if (currentFilter.value !== 'all' && !groupServers.value.some(s => region(s) === currentFilter.value)) currentFilter.value = 'all'
 })
 const filteredServers = computed(() => {
@@ -392,8 +389,9 @@ const listCaption = computed(() => {
   const found = filteredServers.value.length
   if (query.value || currentFilter.value !== 'all') return `${found} / ${total} ${label}`
   if (listGroup.value !== null) return `${listGroup.value || (zh ? '未分组' : 'Ungrouped')} · ${total} ${label}`
-  const n = listGroups.value.length
-  return `${total} ${label}` + (n ? ` · ${n} ${zh ? '个分组' : trans.value.group}` : '')
+  const groups = listGroups.value
+  if (groups.length === 1 && groups[0].name !== 'Default') return `${groups[0].name} · ${total} ${label}`
+  return `${total} ${label}` + (groups.length > 1 ? ` · ${groups.length} ${zh ? '个分组' : trans.value.group}` : '')
 })
 
 // Old list preferences used "bar" to mean compact rows. Keep card choices separate.

@@ -49,7 +49,7 @@ function loadTag(tag, attributes) {
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { getPublicAssetUrl } from '../utils/config'
 import { useTranslation } from '../utils/i18n'
-import { accentStyle } from '../utils/kerf'
+import { accentStyle, regionLabel } from '../utils/kerf'
 
 const props = defineProps({
   active: Boolean,
@@ -80,8 +80,8 @@ function loadAssets() {
 const regions = computed(() => {
   const counts = new Map()
   for (const server of props.servers) {
-    const code = String(server.region || '').trim().toUpperCase()
-    if (code !== 'XX' && /^[A-Z]{2}$/.test(code)) counts.set(code, (counts.get(code) || 0) + 1)
+    const code = regionLabel(server.region)
+    if (code) counts.set(code, (counts.get(code) || 0) + 1)
   }
   return [...counts].sort(([a], [b]) => a.localeCompare(b))
 })

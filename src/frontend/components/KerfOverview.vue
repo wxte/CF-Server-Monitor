@@ -19,14 +19,14 @@
       <div class="kerf-counts">
         <b>{{ stats.online }} {{ trans.online }}</b>
         <template v-if="stats.offline"><span>·</span><b>{{ stats.offline }} {{ trans.offline }}</b></template>
-        <span v-if="regions.length" class="kerf-region-sep">—</span>
+
         <span v-if="regions.length" class="report-regions">
           <button v-for="code in expanded ? regions : regions.slice(0, 5)" :key="code" type="button"
             :aria-pressed="filter === code.toLowerCase()" :data-filter="code.toLowerCase()"
-            :title="(code === 'unknown' ? '?' : code) + ' · ' + counts.get(code)" @click="$emit('region', code)">
-            <template v-if="code === 'unknown'">?</template>
-            <img v-else-if="options.country_style !== 'text' && getFlagRegionCode(code)" class="flag-img"
-              :src="getPublicAssetUrl('flags/' + getFlagRegionCode(code) + '.svg')" :alt="code" width="17" height="13">
+            :title="code + ' · ' + counts.get(code)" @click="$emit('region', code)">
+            <img v-if="options.country_style !== 'text' && !failedFlags.has(code)" class="flag-img"
+              :src="getPublicAssetUrl('flags/' + getFlagRegionCode(code) + '.svg')" :alt="code" width="17" height="13"
+              @error="failedFlags.add(code)">
             <template v-else>{{ code }}</template>
           </button>
           <button v-if="regions.length > 5" type="button" class="regions-more" :aria-expanded="expanded"
@@ -51,7 +51,7 @@
         <router-link v-for="(s, index) in listReport" :key="link(s)" class="kerf-host compact-host"
           :to="link(s)" :data-kerf-node="'report:' + link(s)">
           <span>{{ index + 1 }}.</span>
-          <span>{{ s.name }} <small>{{ s.region?.toUpperCase() }}</small></span>
+          <span>{{ s.name }} <small>{{ regionLabel(s.region) }}</small></span>
           <template v-if="online(s)">
             <span><i>cpu</i> {{ s.cpu == null ? '—' : metric(s, 'cpu').toFixed(1) + '%' }}</span>
             <span class="wide"><i>mem</i> {{ s.ram_total > 0 ? metric(s, 'memory').toFixed(0) + '%' : '—' }}</span>
@@ -81,7 +81,7 @@ import { MAP } from '../utils/kerfMap.js'
 import { useTranslation } from '../utils/i18n'
 import { getFlagRegionCode, isServerOnline } from '../utils/api'
 import { getPublicAssetUrl } from '../utils/config'
-import { rateShort } from '../utils/kerf'
+import { rateShort, regionLabel } from '../utils/kerf'
 
 const props = defineProps({
   rows: { type: Array, required: true }, nodeSort: String,
@@ -90,6 +90,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['region', 'refresh', 'query', 'sort'])
 const expanded = ref(false)
+const failedFlags = ref(new Set())
 const override = defineModel('reportLimit', { type: Number, default: null })
 const limit = computed(() => override.value ?? props.options.terminal_rows)
 function reset() {
@@ -102,9 +103,8 @@ const trans = useTranslation()
 const counts = computed(() => {
   const result = new Map()
   for (const s of props.servers) {
-    const code = String(s.region || '').toUpperCase()
-    const key = !code || code === 'XX' ? 'unknown' : code
-    result.set(key, (result.get(key) || 0) + 1)
+    const code = regionLabel(s.region)
+    if (code) result.set(code, (result.get(code) || 0) + 1)
   }
   return result
 })
@@ -112,7 +112,7 @@ const regions = computed(() => [...counts.value.keys()])
 const places = MAP.places.split(';').map(item => [item.slice(0, 2), ...item.slice(2).split(',').map(Number)])
 const host = window.location.host
 const online = s => isServerOnline(s, s.current_timestamp || Date.now())
-const onlineRegions = computed(() => new Set(props.servers.filter(online).map(s => s.region?.toUpperCase())))
+const onlineRegions = computed(() => new Set(props.servers.filter(online).map(s => regionLabel(s.region))))
 const markers = computed(() => places.filter(([code]) => regions.value.includes(code)))
 // Kerf's Natural Earth map uses a four-cell bitmask per hex digit.
 let land = ''

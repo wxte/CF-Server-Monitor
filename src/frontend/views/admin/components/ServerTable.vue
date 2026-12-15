@@ -81,12 +81,8 @@
             <td class="table-center-cell"><label class="row-select"><input type="checkbox" class="server-checkbox" :aria-label="server.name" :value="server.id" :checked="selectedServers.includes(server.id)" @change="$emit('toggle-server', server.id)"></label></td>
             <td class="row-title">
               <div class="server-info">
-                <span v-if="server.region && server.region !== 'xx'" class="country-os-icons">
-                  <img :src="getPublicAssetUrl('flags/' + getFlagRegionCode(server.region) + '.svg')" :alt="server.region" class="flag-img">
-                  <OsIcon :os="server.os" />
-                </span>
-                <span v-else class="country-os-icons">
-                  <span class="flag-fallback">🏳️</span>
+                <span v-if="getFlagRegionCode(server.region) || server.os" class="country-os-icons">
+                  <img v-if="getFlagRegionCode(server.region)" :src="getPublicAssetUrl('flags/' + getFlagRegionCode(server.region) + '.svg')" :alt="server.region" class="flag-img">
                   <OsIcon :os="server.os" />
                 </span>
                 <a

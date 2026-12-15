@@ -4,13 +4,9 @@
       <div class="server-card-header">
         <div class="server-identity">
           <KerfStatusDot :state="status" decorative />
-          <span v-if="regionCode && regionCode !== 'xx'" class="country-os-icons">
-            <small v-if="kerf.country_style === 'text'" class="kerf-country">{{ server.region.toUpperCase() }}</small>
-            <img v-else class="flag-img" :src="getPublicAssetUrl('flags/' + regionCode + '.svg')" :alt="regionCode">
-            <OsIcon v-if="server.os" :os="server.os" />
-          </span>
-          <span v-else class="country-os-icons">
-            <span class="flag-fallback">🏳️</span>
+          <span v-if="regionCode || server.os" class="country-os-icons">
+            <small v-if="regionCode && kerf.country_style === 'text'" class="kerf-country">{{ server.region.trim().toUpperCase() }}</small>
+            <img v-else-if="regionCode" class="flag-img" :src="getPublicAssetUrl('flags/' + regionCode + '.svg')" :alt="regionCode">
             <OsIcon v-if="server.os" :os="server.os" />
           </span>
           <span class="server-name" :title="server.name">{{ server.name }}</span>

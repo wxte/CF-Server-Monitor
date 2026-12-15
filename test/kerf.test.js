@@ -1,7 +1,7 @@
 import test from 'node:test'
 import { DASHBOARD_VIEWS, normalizeDashboardView, resolveDisplayMode } from '../src/frontend/utils/displayMode.js'
 import assert from 'node:assert/strict'
-import { compactProbeLabel, latencyLink, nodeStatus, readKerf, kerfDefaults, expiryWarning, filterNodes, listGroups, listSummary, rateShort } from '../src/frontend/utils/kerf.js'
+import { compactProbeLabel, latencyLink, nodeStatus, readKerf, kerfDefaults, expiryWarning, filterNodes, regionLabel, listGroups, listSummary, rateShort } from '../src/frontend/utils/kerf.js'
 
 test('Compact probe labels distinguish IPv4 and IPv6 carriers', () => {
   assert.equal(compactProbeLabel('上海联通'), '联通')
@@ -58,6 +58,14 @@ test('dashboard list and table are independent while legacy admin list still sel
   assert.equal(normalizeDashboardView(null, 'list'), 'list')
   assert.equal(normalizeDashboardView('bad', 'ring'), 'ring')
   assert.equal(resolveDisplayMode({ display_mode: 'list' }), 'table')
+})
+
+test('region labels ignore unset values and placeholders without suppressing the nodes', () => {
+  const regions = [' hk ', '', ' xx ', 'DE', '?', null, undefined, '111', 'unknown']
+  assert.deepEqual(regions.map(regionLabel).filter(Boolean), ['HK', 'DE'])
+  const nodes = regions.map(region => ({ region }))
+  const stats = listSummary(nodes, n => Boolean(regionLabel(n.region)))
+  assert.deepEqual([stats.online, stats.offline, stats.total], [2, 7, 9])
 })
 
 test('group tabs preserve ordering, distinguish ungrouped nodes and count every node once', () => {

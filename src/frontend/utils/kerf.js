@@ -84,6 +84,12 @@ export function rateShort(value) {
   return n.toFixed(digits) + 'BKMGTP'[unit] + '/s'
 }
 
+// An unset region is still a node, but it has no flag or map location.
+export function regionLabel(region) {
+  const code = String(region || '').trim().toUpperCase()
+  return /^[A-Z]{2}$/.test(code) && code !== 'XX' ? code : ''
+}
+
 export function listGroups(servers) {
   const counts = new Map()
   for (const s of servers) {

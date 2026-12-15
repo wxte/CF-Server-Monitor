@@ -1,5 +1,5 @@
 <template>
-  <div v-if="groups.length" ref="strip" class="list-tabs" role="group" :aria-label="trans.group">
+  <div v-if="groups.length > 1" ref="strip" class="list-tabs" role="group" :aria-label="trans.group">
     <i aria-hidden="true" :style="pill"></i>
     <button v-for="g in tabs" :key="JSON.stringify(g.name)" type="button"
       :aria-pressed="selected === g.name" @click="emit('select',g.name)">
@@ -42,24 +42,25 @@ const tabs = computed(() => [
 ])
 const strip = ref()
 const pill = ref({})
-function align() {
+function align(center = false) {
   const current = strip.value?.querySelector('[aria-pressed=true]')
   if (!current) return
   const { offsetLeft, offsetWidth } = current
   pill.value = { width: offsetWidth + 'px', transform: `translateX(${offsetLeft}px)` }
-  strip.value.scrollLeft = offsetLeft - (strip.value.clientWidth - offsetWidth) / 2
+  if (center) strip.value.scrollLeft = offsetLeft - (strip.value.clientWidth - offsetWidth) / 2
 }
 let observer
 watch(strip, el => {
   observer?.disconnect()
   if (el && window.ResizeObserver) {
-    observer = new ResizeObserver(align)
+    observer = new ResizeObserver(() => align())
     observer.observe(el)
   }
 }, { flush: 'post' })
 // Live reports replace server objects frequently. Leave a manually scrolled strip alone.
 const labels = computed(() => JSON.stringify(tabs.value.map(g => [g.label, g.count])))
-watch([strip,labels,() => props.selected],align,{ flush: 'post' })
+watch(labels, () => align(), { flush: 'post' })
+watch([strip, () => props.selected], () => align(true), { flush: 'post' })
 onUnmounted(() => observer?.disconnect())
 </script>
 

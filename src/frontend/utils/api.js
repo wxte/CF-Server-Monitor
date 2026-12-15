@@ -2,6 +2,7 @@ import { http, DASHBOARD_TIMEOUT_MS, DEFAULT_REQUEST_TIMEOUT_MS } from './http'
 import { getApiBases, getWsBase, hasMultipleApiBases, getTitle } from './config'
 import { DEFAULT_SITE_TITLE, FRONTEND_WS_TIMEOUT_MINUTES_MAX, LATENCY_WINDOW, STORAGE } from './constants'
 import { ref } from 'vue'
+import { regionLabel } from './kerf.js'
 import { normalizeTimestamp } from './time.js'
 import { TIME } from './constants'
 import { resolveDisplayMode } from './displayMode.js'
@@ -265,7 +266,7 @@ export const createLiveSocket = (subscribe, handlers = {}, apiIndex = 0, serverI
 }
 
 export const getFlagRegionCode = (region) => {
-  const code = (region || '').toUpperCase()
+  const code = regionLabel(region)
   if (code === 'TW') return 'cn'
   return code.toLowerCase()
 }

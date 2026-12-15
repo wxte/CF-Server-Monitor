@@ -20,7 +20,7 @@
 </template>
 <script setup>
 import { computed, useId } from 'vue'
-const props = defineProps({ points: { type: Array, default: () => [] }, compact: Boolean })
+const props = defineProps({ points: { type: Array, default: () => [] }, compact: Boolean, reading: Number })
 const gradientId = `kerf-fade-${useId()}`
 const path = computed(() => {
   const series = props.points.map(p => p.ping)
@@ -112,7 +112,8 @@ const spark = computed(() => {
     line += segment
     if (run.length > 1) area += `${segment}V12H${run[0].x.toFixed(2)}Z`
   }
-  const last = runs.at(-1).at(-1)
+  // A previous run must not pulse as current after a gap or a fresh timeout.
+  const last = props.points.at(-1)?.ping > 0 && props.reading > 0 ? runs.at(-1).at(-1) : null
   return { line, area, timeouts, last }
 })
 </script>
