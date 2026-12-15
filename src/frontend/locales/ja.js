@@ -75,6 +75,7 @@ export default {
   liveConnectionTimeoutMessage: 'リアルタイム接続が時間制限に達したため切断されました。ライブ更新の受信を続けますか？',
   continueConnection: '続行',
   online: 'オンライン',
+  waiting: '報告待ち',
   offline: 'オフライン',
   noServer: 'サーバーがありません。',
   noServerSuffix: 'で追加してください。',

@@ -71,15 +71,6 @@ body.light .chart-card:hover {
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06);
 }
 
-/* Pulse Dot - 浅色主题的发光效果 */
-body.light .pulse-dot.online {
-  box-shadow: 0 0 6px rgba(26, 127, 90, 0.3);
-}
-
-body.light .pulse-dot.offline {
-  box-shadow: 0 0 6px rgba(220, 38, 38, 0.3);
-}
-
 /* Input Focus - 浅色主题的聚焦效果 */
 body.light .toolbar-input:focus,
 body.light .form-input:focus,

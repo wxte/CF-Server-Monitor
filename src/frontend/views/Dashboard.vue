@@ -120,7 +120,7 @@
                   :data-region="(server.region || 'xx').toLowerCase()"
                 >
                   <td class="table-center-cell">
-                    <div class="status-indicator table-status-indicator-inline" :style="{ background: getStatusColor(server) }"></div>
+                    <KerfStatusDot :state="nodeStatus(server, listMetrics.online(server))" />
                   </td>
                   <td><b class="table-server-name">{{ server.name }}</b></td>
                   <td>
@@ -227,7 +227,7 @@
 import { ref, computed, inject, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useDashboardReturn } from '../composables/useDashboardReturn.js'
-import { readKerf, filterNodes, accentStyle, listGroups as collectGroups, listSummary } from '../utils/kerf.js'
+import { readKerf, filterNodes, nodeStatus, accentStyle, listGroups as collectGroups, listSummary } from '../utils/kerf.js'
 import KerfListSummary from '../components/KerfListSummary.vue'
 import KerfListRow from '../components/KerfListRow.vue'
 import KerfMap from '../components/KerfMap.vue'
@@ -239,6 +239,7 @@ import ServerBarCard from '../components/ServerBarCard.vue'
 import ServerRingCard from '../components/ServerRingCard.vue'
 import Footer from '../components/Footer.vue'
 import OsIcon from '../components/OsIcon.vue'
+import KerfStatusDot from '../components/KerfStatusDot.vue'
 import LiveConnectionTimeoutModal from '../components/LiveConnectionTimeoutModal.vue'
 import { fetchConfig, fetchServersAll, fetchServersAllWithProgress, formatBytes, createLiveSocket, getFlagRegionCode, isServerOnline, normalizeLiveSocketTimeoutMinutes } from '../utils/api.js'
 import { calcTrafficUsagePercent, getUsageColor, getTrafficUsageBytes } from '../composables/useServerCardData'
@@ -403,10 +404,6 @@ const switchView = (viewName) => {
 const setFilter = (code) => {
   const nextFilter = code.toLowerCase()
   currentFilter.value = currentFilter.value === nextFilter ? 'all' : nextFilter
-}
-
-const getStatusColor = (server) => {
-  return listMetrics.online(server) ? 'var(--accent-green)' : 'var(--accent-red)'
 }
 
 const formatConnCount = (value) => {

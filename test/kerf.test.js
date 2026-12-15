@@ -1,7 +1,16 @@
 import test from 'node:test'
 import { DASHBOARD_VIEWS, normalizeDashboardView, resolveDisplayMode } from '../src/frontend/utils/displayMode.js'
 import assert from 'node:assert/strict'
-import { readKerf, kerfDefaults, expiryWarning, filterNodes, listGroups, listSummary, rateShort } from '../src/frontend/utils/kerf.js'
+import { nodeStatus, readKerf, kerfDefaults, expiryWarning, filterNodes, listGroups, listSummary, rateShort } from '../src/frontend/utils/kerf.js'
+
+test('Kerf distinguishes a first report, idle CPU and stale metrics across views', () => {
+  assert.equal(nodeStatus({ cpu: null, ram_total: 0, disk_total: 0 }, true), 'waiting')
+  for (const metrics of [{ cpu: 0 }, { ram_total: 1024 }, { disk_total: 512 }]) {
+    assert.equal(nodeStatus(metrics, true), 'online')
+    assert.equal(nodeStatus(metrics, false), 'offline')
+  }
+  assert.equal(nodeStatus({}, null), 'offline')
+})
 
 test('Kerf normalizes the 15 settings without losing false and blank fields', () => {
   assert.equal(Object.keys(kerfDefaults).length, 15)

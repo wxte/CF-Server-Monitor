@@ -1157,13 +1157,6 @@ body::before {
     gap: 8px;
 }
 
-.status-indicator {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    flex-shrink: 0;
-}
-
 .server-name {
     font-weight: 600;
     font-size: 13px;
@@ -3262,36 +3255,6 @@ body.theme-config-open .container {
     border: 1px solid;
 }
 
-.status-badge.online {
-    background: color-mix(in srgb, var(--icon-color) 10%, transparent);
-    color: var(--accent-green);
-    border-color: color-mix(in srgb, var(--icon-color) 30%, transparent);
-}
-
-.status-badge.offline {
-    background: rgba(248, 81, 73, 0.1);
-    color: var(--accent-red);
-    border-color: rgba(248, 81, 73, 0.3);
-}
-
-.pulse-dot {
-    display: inline-block;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    animation: pulse 2s infinite;
-}
-
-.pulse-dot.online {
-    background: var(--accent-green);
-    box-shadow: 0 0 6px var(--accent-green);
-}
-
-.pulse-dot.offline {
-    background: var(--accent-red);
-    box-shadow: 0 0 6px var(--accent-red);
-}
-
 /* --------------------------------------------------------------------------
    25. System Info Grid
    -------------------------------------------------------------------------- */
@@ -3866,16 +3829,6 @@ body.server-row-drag-active * {
     }
 }
 
-@keyframes pulse {
-    0%,
-    100% {
-        opacity: 1;
-    }
-    50% {
-        opacity: 0.3;
-    }
-}
-
 /* --------------------------------------------------------------------------
    35. Scrollbar Styles
    -------------------------------------------------------------------------- */
@@ -4207,13 +4160,6 @@ body.server-row-drag-active * {
 
 .table-center-cell {
     text-align: center;
-}
-
-.table-status-indicator-inline {
-    display: inline-block;
-    margin: 0;
-    width: 8px;
-    height: 8px;
 }
 
 .flag-img {

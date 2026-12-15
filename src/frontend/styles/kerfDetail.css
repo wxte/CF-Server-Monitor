@@ -24,10 +24,6 @@ body .kerf-detail .terminal-header {
   padding:6px 13px; gap:9px; background:var(--bg-secondary); color:var(--text-primary);
   border-radius:999px; border:0; letter-spacing:normal; text-transform:none; font:500 13px/20px var(--kerf-sans)
 }
-.kerf-detail .pulse-dot { width:8px; height:8px }
-body .kerf-detail .pulse-dot.online { box-shadow:0 0 0 3px color-mix(in srgb,var(--accent-green) 18%,transparent) }
-body .kerf-detail .pulse-dot.offline { box-shadow:none; animation:none }
-
 .kerf-detail .node-stats {
   display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1px; overflow:hidden;
   margin-bottom:18px; border:1px solid var(--border-color); border-radius:12px; background:var(--border-color)

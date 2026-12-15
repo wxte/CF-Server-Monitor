@@ -75,6 +75,7 @@ export default {
   liveConnectionTimeoutMessage: 'The real-time connection reached its time limit and was closed. Continue receiving live updates?',
   continueConnection: 'Continue',
   online: 'Online',
+  waiting: 'Pending',
   offline: 'Offline',
   noServer: 'No servers available, please add in',
   noServerSuffix: '',

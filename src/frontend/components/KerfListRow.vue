@@ -1,8 +1,8 @@
 <template>
-  <router-link v-row-enter :to="to" class="kerf-row" :class="{ 'is-off': !isOnline, waiting: isOnline && !reporting }">
+  <router-link v-row-enter :to="to" class="kerf-row" :class="{ 'is-off': !isOnline }">
     <div class="identity">
       <div class="nm">
-        <i class="dot" :title="statusText" />
+        <KerfStatusDot :state="status" />
         <span class="node-name" :title="server.name">{{ server.name }}</span>
         <span v-if="country" class="cc">
           <span v-if="kerf.country_style === 'text' || failedFlag === regionCode">{{ country }}</span>
@@ -56,9 +56,10 @@ import { normalizeTimestamp } from '../utils/time'
 import { rateShort } from '../utils/kerf'
 import KerfTrend from './KerfTrend.vue'
 import OsIcon from './OsIcon.vue'
+import KerfStatusDot from './KerfStatusDot.vue'
 
 const props = defineProps({ to: String, server: Object, sysConfig: Object })
-const { kerf, regionCode, getPublicAssetUrl, isOnline, statusText, currentTime, cpuPercent, ramPercent,
+const { kerf, regionCode, getPublicAssetUrl, isOnline, status, currentTime, cpuPercent, ramPercent,
   diskPercent, trafficLimitSummary, expireDateTitle, threeNetDetails, formatPingValue } = useServerCardData(props)
 
 const zh = computed(() => currentLang.value.startsWith('zh'))
@@ -79,8 +80,7 @@ watch(osSlot, (slot, _, onCleanup) => {
   onCleanup(() => observer.disconnect())
 }, { flush: 'post' })
 
-const reporting = computed(() => isOnline.value && (props.server.cpu != null ||
-  props.server.ram_total > 0 || props.server.disk_total > 0))
+const reporting = computed(() => status.value === 'online')
 
 function reportStatus() {
   if (isOnline.value) return zh.value ? '已连接，等待首次上报' : 'Waiting for first report'
@@ -179,10 +179,7 @@ const vPingBump = {
 .identity,.lines,.spark,.os-text,.rate { min-width:0 }
 .identity { container-type:inline-size }
 .nm { display:flex; align-items:center; gap:10px; font-weight:500; font-size:17px; line-height:24px }
-.dot { flex:none; width:8px; height:8px; margin-left:5px; border-radius:50%; background:var(--accent-green);
-  box-shadow:0 0 0 3px color-mix(in srgb,var(--accent-green) 18%,transparent) }
-.is-off .dot { background:var(--accent-red); box-shadow:none }
-.waiting .dot { background:var(--accent-yellow); box-shadow:none }
+.nm .kerf-status-dot { margin-left:5px }
 .node-name,.os-text span,.os-text small,.metrics { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .cc { display:flex; align-items:center; flex:none; font:12px var(--kerf-mono); color:var(--text-muted); letter-spacing:.04em }
 .cc .flag-img { width:16px; height:12px; object-fit:cover; border-radius:2px; filter:none;
@@ -276,14 +273,5 @@ const vPingBump = {
 @media(prefers-reduced-motion:no-preference) {
   .kerf-row { transition:background .15s,transform .4s cubic-bezier(.34,1.56,.64,1) }
   .kerf-row:active { transform:scale(.985) }
-  .kerf-row:not(.is-off,.waiting) .dot { position:relative }
-  .kerf-row:not(.is-off,.waiting) .dot::after {
-    content:''; position:absolute; inset:0; border-radius:inherit; background:inherit; opacity:0;
-    animation:alive 2.8s ease-out infinite;
-  }
-  @keyframes alive {
-    from { transform:scale(1); opacity:.35 }
-    80%,to { transform:scale(2.4); opacity:0 }
-  }
 }
 </style>

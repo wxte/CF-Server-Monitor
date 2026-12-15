@@ -75,6 +75,7 @@ export default {
   liveConnectionTimeoutMessage: 'Koneksi real-time mencapai batas waktu dan ditutup. Lanjutkan menerima pembaruan langsung?',
   continueConnection: 'Lanjutkan',
   online: 'Online',
+  waiting: 'Menunggu',
   offline: 'Offline',
   noServer: 'Belum ada server, silakan tambahkan di',
   noServerSuffix: '',

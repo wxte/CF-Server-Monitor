@@ -107,9 +107,6 @@ body .kerf-dashboard .terminal-header {
 }
 .kerf-dashboard .servers-grid { gap:16px }
 .kerf-dashboard .server-card .server-name { font-weight:500 }
-.kerf-dashboard .server-card .status-label::before {
-  height:8px; width:8px; margin-right:7px; box-shadow:0 0 0 3px color-mix(in srgb,currentColor 16%,transparent)
-}
 .kerf-dashboard .server-card .server-identity { gap:8px }
 .kerf-dashboard .server-card .country-os-icons { order:1 }
 .kerf-dashboard .server-card .os-icon-img,.kerf-dashboard .table-system-info .os-icon-img { filter:grayscale(1); opacity:.65 }

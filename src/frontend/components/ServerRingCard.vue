@@ -3,6 +3,7 @@
     <div class="server-card-ring-header">
       <div class="server-card-header">
         <div class="server-identity">
+          <KerfStatusDot :state="status" decorative />
           <span v-if="regionCode && regionCode !== 'xx'" class="country-os-icons">
             <small v-if="kerf.country_style === 'text'" class="kerf-country">{{ server.region.toUpperCase() }}</small>
             <img v-else class="flag-img" :src="getPublicAssetUrl('flags/' + regionCode + '.svg')" :alt="regionCode">
@@ -14,7 +15,7 @@
           </span>
           <span class="server-name">{{ server.name }}</span>
         </div>
-        <span class="status-label" :style="{ color: statusColor, borderColor: statusColor }">{{ statusText }}</span>
+        <span class="status-label">{{ trans[status] }}</span>
       </div>
       <div class="server-meta">
         <div class="card-meta">
@@ -134,6 +135,7 @@
 <script setup>
 import KerfSpecs from './KerfSpecs.vue'
 import OsIcon from './OsIcon.vue'
+import KerfStatusDot from './KerfStatusDot.vue'
 import ServerLatencyPanel from './ServerLatencyPanel.vue'
 import { DEFAULT_SERVER_CARD_CONFIG, useServerCardData } from '../composables/useServerCardData'
 
@@ -155,8 +157,7 @@ const props = defineProps({
 const {
   trans,
   regionCode, kerf, showExpiry, uptimeText,
-  statusColor,
-  statusText,
+  status,
   cpuPercent,
   cpuCores,
   ramPercent,

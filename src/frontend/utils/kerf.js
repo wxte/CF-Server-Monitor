@@ -10,6 +10,12 @@ export const kerfDefaults = Object.freeze({
   layout: 'cards', country_style: 'text', show_price: true, show_latency: true,
   show_specs: false, show_expiry: true, accent: 'mono', footer_text: ''
 })
+// A connected node can be waiting for its first metrics. Zero CPU is a valid reading.
+export function nodeStatus(server, online) {
+  if (!online) return 'offline'
+  return server.cpu != null || server.ram_total > 0 || server.disk_total > 0 ? 'online' : 'waiting'
+}
+
 export function readKerf(options) {
   const raw = options?.kerf
   const result = { ...kerfDefaults }

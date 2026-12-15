@@ -32,9 +32,9 @@
           </template>
           <OsIcon v-if="server.os" :os="server.os" />
         </span>
-        <span class="status-badge" :class="{ online: isOnline, offline: !isOnline }">
-          <span class="pulse-dot" :class="{ online: isOnline, offline: !isOnline }"></span>
-          <span>{{ isOnline ? trans.online : trans.offline }}</span>
+        <span class="status-badge">
+          <KerfStatusDot :state="status" decorative />
+          <span>{{ trans[status] }}</span>
         </span>
       </div>
     </div>
@@ -420,6 +420,7 @@ import { useRoute, useRouter } from 'vue-router'
 import TerminalHeader from '../components/TerminalHeader.vue'
 import Footer from '../components/Footer.vue'
 import OsIcon from '../components/OsIcon.vue'
+import KerfStatusDot from '../components/KerfStatusDot.vue'
 import LiveConnectionTimeoutModal from '../components/LiveConnectionTimeoutModal.vue'
 import { fetchServerDetail, fetchAllHistory, fetchConfig, formatBytes, createLiveSocket, getFlagRegionCode, isServerOnline, normalizeLiveSocketTimeoutMinutes } from '../utils/api.js'
 import { isAdminLoggedIn } from '../utils/http'
@@ -433,7 +434,7 @@ import { formatDateTime, normalizeTimestamp as normalizeMetricTimestamp } from '
 import useTheme from '../composables/useTheme'
 import { isDisabledProbeMetric } from '../utils/server.js'
 import { resolvePlaybackCursor } from '../utils/playback.js'
-import { readKerf, accents, accentStyle } from '../utils/kerf.js'
+import { readKerf, nodeStatus, accents, accentStyle } from '../utils/kerf.js'
 import { applyMikusThemeOptions } from '../utils/themeOptions.js'
 
 const route = useRoute()
@@ -603,7 +604,7 @@ const timeOptions = computed(() => {
 
 // A stopped probe must age out even if the socket stays open and no more events arrive.
 const now = ref(Date.now())
-const isOnline = computed(() => isServerOnline(server.value, now.value))
+const status = computed(() => nodeStatus(server.value, isServerOnline(server.value, now.value)))
 
 const cpuPercent = computed(() => (parseFloat(server.value.cpu) || 0).toFixed(1))
 

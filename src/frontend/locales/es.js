@@ -75,6 +75,7 @@ export default {
   liveConnectionTimeoutMessage: 'La conexión en tiempo real alcanzó su límite de tiempo y se cerró. ¿Seguir recibiendo actualizaciones en vivo?',
   continueConnection: 'Continuar',
   online: 'En línea',
+  waiting: 'En espera',
   offline: 'Desconectado',
   noServer: 'No hay servidores disponibles, agrégalos en',
   noServerSuffix: '',

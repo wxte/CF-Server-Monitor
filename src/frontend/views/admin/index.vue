@@ -63,11 +63,11 @@
           </div>
           <div class="stat-card">
             <div class="stat-main-value" id="stat-online">{{ stats.online }}</div>
-            <div class="stat-label">{{ trans.online }}</div>
+            <div class="stat-label"><KerfStatusDot state="online" decorative />{{ trans.online }}</div>
           </div>
           <div class="stat-card">
             <div class="stat-main-value" id="stat-offline">{{ stats.offline }}</div>
-            <div class="stat-label">{{ trans.offline }}</div>
+            <div class="stat-label"><KerfStatusDot state="offline" decorative />{{ trans.offline }}</div>
           </div>
           <div class="stat-card">
             <div class="stat-main-value" id="stat-avg-cpu">{{ stats.avg_cpu }}%</div>
@@ -617,6 +617,7 @@ import { startAuthentication, WebAuthnAbortService } from '@simplewebauthn/brows
 import { useRoute, useRouter } from 'vue-router'
 import TerminalHeader from '../../components/TerminalHeader.vue'
 import Footer from '../../components/Footer.vue'
+import KerfStatusDot from '../../components/KerfStatusDot.vue'
 import HelpTooltip from '../../components/HelpTooltip.vue'
 import AdminLogin from './components/AdminLogin.vue'
 import ServerTable from './components/ServerTable.vue'

@@ -76,6 +76,7 @@ export default {
   liveConnectionTimeoutMessage: '实时连接已达到时限并断开，是否继续接收实时更新？',
   continueConnection: '继续',
   online: '在线',
+  waiting: '待上报',
   offline: '离线',
   noServer: '暂无服务器，请在',
   noServerSuffix: ' 中添加',

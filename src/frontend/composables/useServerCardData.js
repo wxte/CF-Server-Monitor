@@ -1,4 +1,4 @@
-import { readKerf, expiryWarning } from '../utils/kerf'
+import { readKerf, expiryWarning, nodeStatus } from '../utils/kerf'
 import { currentPing, pingReading, probeValue as normalizeProbeMetricValue } from '../utils/dashboardRealtime.js'
 import { computed } from 'vue'
 import { formatBytes, getFlagRegionCode, isServerOnline } from '../utils/api'
@@ -107,8 +107,7 @@ export function useServerCardData(props) {
     expiryWarning(props.server.expire_date, currentTime.value))
   const regionCode = computed(() => getFlagRegionCode(props.server.region))
   const isOnline = computed(() => isServerOnline(props.server, currentTime.value))
-  const statusColor = computed(() => isOnline.value ? 'var(--accent-green)' : 'var(--accent-red)')
-  const statusText = computed(() => isOnline.value ? trans.value.online : trans.value.offline)
+  const status = computed(() => nodeStatus(props.server, isOnline.value))
 
   const cpuPercent = computed(() => clampPercent(Number.parseFloat(props.server.cpu || 0) || 0))
   const cpuCores = computed(() => parseInt(props.server.cpu_cores) || 0)
@@ -427,8 +426,7 @@ export function useServerCardData(props) {
     currentTime, kerf, showExpiry,
     regionCode,
     isOnline,
-    statusColor,
-    statusText,
+    status,
     cpuPercent,
     cpuCores,
     ramPercent,

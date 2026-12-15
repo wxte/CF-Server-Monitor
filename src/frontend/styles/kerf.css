@@ -169,8 +169,8 @@ body .server-card,body .host-card,body .chart-card,body .settings-section,body .
 body .server-card { padding:21px; overflow:visible; min-width:0 }
 body .server-card:hover,body .chart-card:hover { border-color:var(--border-active); box-shadow:0 5px 20px #00000009; transform:translateY(-2px) }
 body .server-card .server-name { font:600 17px var(--kerf-sans); color:var(--text-primary) }
-body .server-card .status-label { border:0; font-weight:500; font-size:11px; padding:0 }
-.server-card .status-label::before { content:''; width:6px; height:6px; display:inline-block; margin:0 5px 1px 0; border-radius:100%; background:currentColor }
+body .server-card .status-label { border:0; font-weight:500; font-size:11px; padding:0; color:var(--text-secondary); letter-spacing:normal }
+
 body .server-card .badge { background:var(--bg-hover); color:var(--text-secondary); font:10px var(--kerf-mono); border:0; border-radius:5px }
 body .server-card .card-meta-item { color:var(--text-primary); font-size:13px }
 body .server-card .stat-row { font:12px var(--kerf-mono); margin-top:7px }
@@ -197,10 +197,6 @@ body .admin-container .kerf-summary { margin:45px 0 34px }
 .kerf-summary .stats-grid .stat-card { display:flex; align-items:flex-start; flex-direction:column-reverse; gap:10px; padding:22px 28px }
 .kerf-summary .stat-card .stat-main-value { font:500 32px/1.2 var(--kerf-sans); letter-spacing:-.045em; color:var(--text-primary) }
 .kerf-summary .stat-label { display:flex; align-items:center; gap:8px; margin:0 }
-.kerf-summary .stat-card:nth-child(2) .stat-label:before,.kerf-summary .stat-card:nth-child(3) .stat-label:before {
-  content:''; width:7px; height:7px; border-radius:100%; background:var(--accent-green)
-}
-.kerf-summary .stat-card:nth-child(3) .stat-label:before { background:var(--accent-red) }
 .admin-container .tabs { width:100%; border:0; border-bottom:1px solid var(--border-color); border-radius:0; padding:0; gap:28px; background:none; overflow-x:auto; white-space:nowrap }
 .admin-container .tab-btn { font-size:14px; padding:10px 0 16px; background:none; border:0; border-bottom:2px solid transparent; border-radius:0; letter-spacing:0; text-transform:none }
 .admin-container .tab-btn:before { display:none }

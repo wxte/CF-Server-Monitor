@@ -160,7 +160,10 @@
               >{{ server.agent_version || '●' }}</span>
             </td>
             <td class="row-status">
-              <span :style="{ color: server.is_online ? 'var(--accent-green)' : 'var(--accent-red)' }" class="font-bold">{{ (server.is_online ? '● ' + trans.online : '● ' + trans.offline).toUpperCase() }}</span>
+              <span>
+                <KerfStatusDot :state="server.is_online ? 'online' : 'offline'" decorative />
+                {{ server.is_online ? trans.online : trans.offline }}
+              </span>
             </td>
             <td class="row-actions">
               <button class="btn row-expand" type="button" :aria-expanded="expanded.has(server.id)"
@@ -190,6 +193,7 @@ import { getPublicAssetUrl } from '../../../utils/config'
 import { currentLang } from '../../../utils/i18n'
 import { detectBillingCycle, detectCurrencySymbol, getBillingCycleOption, getLocalizedOptionField, isEnabledFlag, isFreePrice, normalizeCurrency, normalizePrice } from '../../../utils/server.js'
 import OsIcon from '../../../components/OsIcon.vue'
+import KerfStatusDot from '../../../components/KerfStatusDot.vue'
 import HelpTooltip from '../../../components/HelpTooltip.vue'
 
 const props = defineProps({
