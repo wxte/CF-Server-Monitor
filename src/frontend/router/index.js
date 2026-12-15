@@ -5,11 +5,20 @@ import { normalizeAdminEntryUrl } from './adminEntryUrl'
 // 之后再 replaceState 只改地址栏。放在同一模块内执行，避免依赖 import 的求值顺序。
 normalizeAdminEntryUrl()
 
+// Share the whole Vite import (including its stylesheet) with the first navigation.
+let dashboardImport
+export function loadDashboard() {
+  return dashboardImport ??= import('../views/Dashboard.vue').catch(error => {
+    dashboardImport = undefined
+    throw error
+  })
+}
+
 const routes = [
   {
     path: '/',
     name: 'Dashboard',
-    component: () => import('../views/Dashboard.vue')
+    component: loadDashboard
   },
   {
     path: '/admin',

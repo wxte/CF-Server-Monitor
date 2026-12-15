@@ -80,7 +80,8 @@ body::before { display:none }
 body .container { max-width:1192px; padding:0 32px 36px }
 body .admin-container { max-width:1430px }
 body button:focus-visible,body a:focus-visible { outline:2px solid var(--text-primary); outline-offset:3px }
-body #loading { background:var(--bg-primary); color:var(--text-primary) }
+body #loading { background:var(--bg-primary); color:var(--text-primary); animation:none }
+#startup .loading-text { animation:none }
 body .loading-content { display:grid; place-items:center; gap:16px; padding:24px }
 body .loading-text { color:var(--text-secondary); font:14px var(--kerf-mono) }
 body .loading-spinner { border-color:var(--border-color); border-top-color:var(--text-primary) }

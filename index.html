@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
+  <meta name="color-scheme" content="light dark">
   <title>Kerf Status</title>
   <link rel="icon" type="image/svg+xml" href="./files/logo.svg">
   <link rel="apple-touch-icon" href="favicon.png">
@@ -10,12 +11,29 @@
   <meta name="apiBase" content="">
 </head>
 <body>
-  <div id="loading">
-    <div class="loading-content">
+  <div id="loading" role="status">
+    <div class="loading-content" id="startup">
       <img width="38" height="38" src="./files/logo.svg" alt="">
       <div class="loading-text">Kerf Status</div>
     </div>
   </div>
+  <script>
+    // The entry bundle can stall on a cold Home Screen launch. Keep a way to
+    // retry even when Vue has not started. Never reload automatically.
+    {
+      const splash = document.getElementById('startup')
+      const label = splash.querySelector('.loading-text')
+      label.textContent = document.title
+      setTimeout(() => {
+        if (!label.isConnected) return
+        const button = document.createElement('button')
+        button.className = 'btn btn-primary'
+        button.textContent = /^zh/i.test(navigator.language) ? '重新加载' : 'Reload'
+        button.onclick = () => location.reload()
+        splash.append(button)
+      }, 5000)
+    }
+  </script>
   <div id="app"></div>
   <script type="module" src="/src/frontend/main.js"></script>
 </body>

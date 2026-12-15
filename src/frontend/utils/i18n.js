@@ -67,7 +67,7 @@ export const resolveLanguagePreference = (lang) => {
 
 const currentLang = ref(resolveLanguagePreference(localStorage.getItem(LANGUAGE_STORAGE_KEY) || defaultLanguage))
 
-const loadLanguage = (code) => {
+export const loadLanguage = (code) => {
   if (loadedLanguages.has(code)) return Promise.resolve(true)
   if (pendingLoads.has(code)) return pendingLoads.get(code)
   const language = LANGUAGES.find((item) => item.code === code)

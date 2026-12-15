@@ -1,6 +1,6 @@
 import { createApp } from 'vue'
 import App from './App.vue'
-import router from './router'
+import router, { loadDashboard } from './router'
 import { ADMIN_ENTRY_URL, isAdminPath } from './router/adminEntryUrl'
 import './styles/main.css'
 import './styles/light.css'
@@ -8,7 +8,7 @@ import './styles/kerf.css'
 import './styles/mobile.css'
 import './styles/kerfList.css'
 import { STORAGE } from './utils/constants'
-import { applyDefaultLanguage, currentLang, normalizeLanguagePreference, resolveLanguagePreference, translations } from './utils/i18n'
+import { applyDefaultLanguage, currentLang, loadLanguage, normalizeLanguagePreference, resolveLanguagePreference, translations } from './utils/i18n'
 import { http, DASHBOARD_TIMEOUT_MS, DEFAULT_REQUEST_TIMEOUT_MS } from './utils/http'
 import { initConfig, hasMultipleApiBases } from './utils/config'
 import { prefetchPublicServers, LAST_AGENT_VERSION, LAST_WORKERS_VERSION, VERSION, normalizeLiveSocketTimeoutMinutes } from './utils/api'
@@ -299,6 +299,18 @@ const renderStartupTurnstile = async (siteKey, apiIndex) => {
   }
 }
 
+function showStartupError(message) {
+  const content = document.querySelector('#loading .loading-content')
+  if (!content) return
+  const status = document.createElement('p')
+  status.textContent = message
+  const retry = document.createElement('button')
+  retry.className = 'btn btn-primary'
+  retry.textContent = trans().refresh
+  retry.onclick = () => window.location.reload()
+  content.replaceChildren(status, retry)
+}
+
 async function initApp() {
   // 后台入口 URL 的归一化在 router 模块内、createWebHashHistory() 之前完成，
   // 这里只读取归一化后的 URL 做分支判断，不能再改写地址栏。
@@ -306,14 +318,23 @@ async function initApp() {
   // Load frontend runtime config (apiBase) first so all subsequent
   // HTTP / WebSocket requests go through the configured origin.
   await initConfig()
+  applyDefaultTheme('auto')
 
   const isMultipleMode = hasMultipleApiBases()
   const currentHash = window.location.hash || ''
   const isAdmin = isAdminPath() || currentHash.startsWith('#admin') || currentHash.startsWith('#/admin')
 
-  const dashboard = !isMultipleMode && !isAdmin && ['', '#', '#/'].includes(currentHash)
-  const prefetch = dashboard && !localStorage.getItem(STORAGE.JWT_TOKEN) && !localStorage.getItem(STORAGE.TURNSTILE_TOKEN)
+  const dashboard = !isAdmin && ['', '#', '#/'].includes(currentHash.split('?')[0])
+  const prefetch = dashboard && !isMultipleMode && !localStorage.getItem(STORAGE.JWT_TOKEN) && !localStorage.getItem(STORAGE.TURNSTILE_TOKEN)
     ? prefetchPublicServers() : null
+
+  // Warm static resources while config is in flight. The site still decides
+  // the final locale and access policy before we render anything.
+  void loadLanguage(currentLang.value)
+  if (dashboard) {
+    // Navigation below handles chunk errors and provides a retry button.
+    void loadDashboard().catch(() => {})
+  }
 
   // 多站模式公开页面：一次 getAll 获取所有站点配置，检查 Turnstile key 是否可共享。
   let config
@@ -364,14 +385,7 @@ async function initApp() {
 
   if (!isMultipleMode && typeof config.is_public !== 'boolean') {
     await applyDefaultLanguage('auto')
-    const loading = document.querySelector('#loading .loading-content')
-    const message = document.createElement('p')
-    message.textContent = trans().kerfConfigError
-    const retry = document.createElement('button')
-    retry.className = 'btn btn-primary'
-    retry.textContent = trans().refresh
-    retry.onclick = () => window.location.reload()
-    loading?.replaceChildren(message, retry)
+    showStartupError(trans().kerfConfigError)
     return
   }
   if (config.site_title && !isMultipleMode) document.title = config.site_title
@@ -398,6 +412,11 @@ async function initApp() {
     }
   }
 
+  if (!isAdmin && !config.is_public && !config.authorization) {
+    window.location.replace(ADMIN_ENTRY_URL)
+    return
+  }
+
   const app = createApp(App)
   app.provide('appConfig', config || {})
   if (prefetch && config.is_public && !config.authorization && !config.turnstile_enabled) {
@@ -410,15 +429,14 @@ async function initApp() {
     })
   }
   app.use(router)
-  app.mount('#app').$nextTick(() => {
-    if (!isAdmin && !config.is_public && !config.authorization) {
-      window.location.replace(ADMIN_ENTRY_URL)
-    }
-    const loading = document.getElementById('loading')
-    if (loading) {
-      loading.remove()
-    }
-  })
+  // A lazy route can still be loading at the first Vue tick. Keep the splash
+  // in place until the route has resolved and the first view is mounted.
+  await router.isReady()
+  app.mount('#app')
+  document.getElementById('loading')?.remove()
 }
 
-initApp()
+initApp().catch(error => {
+  console.error('Could not start dashboard:', error)
+  showStartupError(trans().refreshToRetry)
+})
