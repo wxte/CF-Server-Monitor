@@ -42,7 +42,7 @@
             <KerfSettings v-if="!canResetToDefault && !applyingThemeId" :key="selectedApiIndex" :settings="settings"
               :api-index="selectedApiIndex" @saved="onKerfSaved" />
           </div>
-          <div class="theme-current-meta">
+          <div v-if="canResetToDefault" class="theme-current-meta">
             <span>{{ currentThemeInfo.builtin ? trans.builtinTheme : trans.themeStoreSourceGithub }}</span>
             <span v-if="currentThemeInfo.commit" class="theme-current-commit">Commit: {{ currentThemeInfo.commit }}</span>
             <span v-if="currentThemeInfo.githubUrl" class="theme-current-source-group">

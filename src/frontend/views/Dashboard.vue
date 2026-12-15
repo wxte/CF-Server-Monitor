@@ -1,5 +1,5 @@
 <template>
-  <div class="container kerf-dashboard" @click.capture="rememberNode" :style="accentStyle(kerf.accent)" :data-country="kerf.country_style" :class="{ 'mikus-dashboard': isMikusTheme, 'kerf-list-mode': listMode, restoring: restored }">
+  <div class="container kerf-dashboard" @click.capture="rememberNode" :style="accentStyle(kerf.accent)" :data-country="kerf.country_style" :class="{ 'mikus-dashboard': isMikusTheme, restoring: restored }">
     <TerminalHeader :title="sysConfig.site_title || DEFAULT_SITE_TITLE" />
     
     <div v-if="isLoading || (loadFailed && !lastSync)" class="kerf-wait" role="status">
@@ -34,275 +34,158 @@
     </div>
     <template v-else>
     <KerfOverview v-model:report-limit="reportLimit" :options="kerf" :config="cardConfig" :servers="groupServers"
-      :list-rows="listMode ? filteredServers : null" :node-sort="nodeSort"
-      @query="query = $event" @sort="nodeSort = $event" :title="sysConfig.site_title" :stats="listMode ? listStats : stats" :filter="currentFilter"
+      :rows="filteredServers" :node-sort="nodeSort"
+      @query="query = $event" @sort="nodeSort = $event" :title="sysConfig.site_title" :stats="stats" :filter="currentFilter"
       :live="liveConnected" :busy="refreshing" :failed="loadFailed" :at="lastSync" :link="getServerLink"
       :paused="showLiveTimeoutModal || liveConnectionClosedByUser" :polling="polling"
       @region="setFilter" @refresh="refreshData" />
 
     <div class="kerf-section" id="nodes">
       <h2>{{ trans.kerfNodes }}</h2>
-      <p v-if="listMode">{{ listCaption }}</p>
-      <p v-else>{{ trans.servers }} {{ filteredServers.length }} · {{ trans.group }} {{ groupedServers.length }}</p>
+      <p>{{ listCaption }}</p>
       <button v-if="query || nodeSort || currentFilter !== 'all'" class="kerf-reset" type="button"
         @click="query = ''; nodeSort = ''; currentFilter = 'all'">
         {{ [currentFilter !== 'all' ? currentFilter.toUpperCase() : '',query,nodeSort].filter(Boolean).join(' · ') }} · {{ trans.themeConfigReset }} ×
       </button>
     </div>
-    <div class="nav-area">
-      <div class="header-row">
-        <div class="controls-group">
-          <div ref="viewToggle" class="view-toggle" role="group" :aria-label="trans.displayMode">
-            <button v-for="view in views" :key="view.id" type="button" class="toggle-btn"
-              :class="{ active: currentView === view.id }" :aria-pressed="currentView === view.id"
-              :data-view="view.id" @click="switchView(view.id)">
-              <span aria-hidden="true">{{ view.icon }}</span>{{ view.label }}
-            </button>
-          </div>
-        </div>
-      </div>
-      <div v-show="!listMode && filterOptionEntries.length" class="filter-wrap" ref="filterWrap">
-        <div class="filter-bar" id="ajax-filters">
-          <button
-            v-for="item in visibleFilterOptions"
-            :key="item.code"
-            type="button"
-            class="filter-tag"
-            :class="{ active: currentFilter === item.code, 'filter-tag-unknown': item.code === 'unknown' }"
-            :data-filter="item.code"
-            @click="setFilter(item.code)"
-          >
-            <span v-if="item.code === 'unknown'" class="filter-tag-icon">🏳️</span>
-            <img v-else-if="item.flagCode && kerf.country_style !== 'text'" :src="getPublicAssetUrl('flags/' + item.flagCode + '.svg')" :alt="item.code">
-            <span class="filter-tag-label">{{ item.label }}</span>
-            <span class="filter-tag-count">{{ item.count }}</span>
-          </button>
-          <div v-if="overflowFilterOptions.length > 0" class="filter-more" :class="{ active: isOverflowFilterActive }">
-            <button
-              type="button"
-              class="filter-tag filter-more-btn"
-              :class="{ active: isOverflowFilterActive }"
-              @click.stop="toggleFilterMore"
-            >
-              <span class="filter-tag-label">{{ filterMoreLabel }}</span>
-              <span class="filter-tag-count">{{ overflowFilterOptions.length }}</span>
-            </button>
-            <div v-if="filterMoreOpen" class="filter-more-menu">
-              <button
-                v-for="item in overflowFilterOptions"
-                :key="item.code"
-                type="button"
-                class="filter-tag filter-more-item"
-                :class="{ active: currentFilter === item.code, 'filter-tag-unknown': item.code === 'unknown' }"
-                :data-filter="item.code"
-                @click="setFilter(item.code)"
-              >
-                <span v-if="item.code === 'unknown'" class="filter-tag-icon">🏳️</span>
-                <img v-else-if="item.flagCode && kerf.country_style !== 'text'" :src="getPublicAssetUrl('flags/' + item.flagCode + '.svg')" :alt="item.code">
-                <span class="filter-tag-label">{{ item.label }}</span>
-                <span class="filter-tag-count">{{ item.count }}</span>
+    <div ref="deck" class="kerf-deck">
+      <div class="nav-area">
+        <div class="header-row">
+          <div class="controls-group">
+            <div class="view-toggle" role="group" :aria-label="trans.displayMode">
+              <button v-for="view in views" :key="view.id" type="button" class="toggle-btn"
+                :class="{ active: currentView === view.id }" :aria-pressed="currentView === view.id"
+                :data-view="view.id" @click="switchView(view.id)">
+                <span aria-hidden="true">{{ view.icon }}</span>{{ view.label }}
               </button>
             </div>
           </div>
         </div>
-        <div ref="filterMeasure" class="filter-measure" aria-hidden="true">
-          <button
-            v-for="item in filterOptionEntries"
-            :key="item.code"
-            type="button"
-            class="filter-tag filter-measure-tag"
-          >
-            <span v-if="item.code === 'unknown'" class="filter-tag-icon">🏳️</span>
-            <img v-else-if="item.flagCode && kerf.country_style !== 'text'" :src="getPublicAssetUrl('flags/' + item.flagCode + '.svg')" :alt="item.code">
-            <span class="filter-tag-label">{{ item.label }}</span>
-            <span class="filter-tag-count">{{ item.count }}</span>
-          </button>
-          <button ref="filterMoreMeasure" type="button" class="filter-tag filter-more-btn">
-            <span class="filter-tag-label">{{ filterMoreLabel }}</span>
-            <span class="filter-tag-count">{{ filterOptionEntries.length }}</span>
-          </button>
-        </div>
       </div>
-    </div>
+      <KerfListSummary :groups="listGroups" :stats="stats" :selected="listGroup" @select="selectListGroup" />
 
-    <KerfListSummary v-if="listMode" :groups="listGroups" :stats="listStats" :selected="listGroup"
-      @select="selectListGroup" />
-    <div v-else class="global-stats" :class="{ 'mikus-global-stats': isMikusTheme }">
-      <div v-if="isMikusTheme" class="mikus-stats-mascot" aria-hidden="true">
-        <img class="mikus-stats-mascot-img" :src="mikusAsset('QWQ.webp')" alt="">
-      </div>
-      <div class="stat-item">
-        <div class="stat-label">{{ trans.servers }}</div>
-        <div class="stat-main-value stat-main-value-sm stat-sub-info">
-          <span class="stat-online-color">{{ trans.online }}:{{ stats.online }}</span>
-          <span class="stat-sep">|</span>
-          <span class="stat-offline-color">{{ trans.offline }}:{{ stats.offline }}</span>
+      <div class="kerf-results">
+        <div v-if="currentView === 'list'" id="view-list" class="kerf-list">
+          <div v-if="!filteredServers.length" class="empty-state">{{ servers.length ? trans.noData : trans.noServer }}</div>
+          <KerfListRow v-for="(server, i) in filteredServers" :key="serverKey(server)"
+            :style="restored ? null : { '--row-index': Math.min(i, 12) }"
+            :server="server" :sys-config="cardConfig" :data-kerf-node="getServerLink(server)" :to="getServerLink(server)" />
         </div>
-      </div>
-      <div class="stat-item">
-        <div class="stat-label">{{ trans.totalTraffic }}</div>
-        <div class="stat-main-value stat-main-value-sm">
-          <span>↓ {{ formatBytes(stats.globalNetRx) }}</span>
-          <span class="stat-sep">|</span>
-          <span>↑ {{ formatBytes(stats.globalNetTx) }}</span>
-        </div>
-      </div>
-      <div class="stat-item" :class="{ 'stat-item-full': !cardConfig.show_price }">
-        <div class="stat-label">{{ trans.realtimeSpeed }}</div>
-        <div class="stat-main-value stat-main-value-sm">
-          <span class="stat-net-down-color">↓ {{ formatBytes(stats.globalSpeedIn) }}/s</span>
-          <span class="stat-sep">|</span>
-          <span class="stat-net-up-color">↑ {{ formatBytes(stats.globalSpeedOut) }}/s</span>
-        </div>
-      </div>
-      <div
-        v-if="cardConfig.show_price"
-        class="stat-item stat-action-item"
-        @click="financeModalOpen = true"
-      >
-        <div class="stat-label">{{ trans.remainingValue }}</div>
-        <div class="stat-main-value stat-main-value-sm">
-          {{ formattedRemainingValue.symbol }}{{ formattedRemainingValue.value }}
-          <span class="finance-currency-code">{{ formattedRemainingValue.currency }}</span>
-        </div>
-      </div>
-    </div>
-
-    <div v-if="listMode" id="view-list" class="kerf-list">
-      <div v-if="!filteredServers.length" class="empty-state">{{ servers.length ? trans.noData : trans.noServer }}</div>
-      <KerfListRow v-for="(server, i) in filteredServers" :key="serverKey(server)"
-        :style="restored ? null : { '--row-index': Math.min(i, 12) }"
-        :server="server" :sys-config="cardConfig" :data-kerf-node="getServerLink(server)" :to="getServerLink(server)" />
-    </div>
-    <div id="view-card" v-else-if="isCardView" class="view-panel" :class="{ active: isCardView, 'high-density': filteredServers.length > 12 }">
-      <div v-if="groupedServers.length === 0" class="empty-state">
-        <template v-if="servers.length">{{ trans.noData }}</template>
-        <template v-else>[!] {{ trans.noServer }} <a href="/admin#/admin" class="admin-link-color">{{ trans.backToAdmin }}</a>{{ trans.noServerSuffix }}</template>
-      </div>
-      <div v-else>
-        <div v-for="group in groupedServers" :key="group.name" class="group-section">
-          <div class="group-header" :data-group="group.name">
-            <span class="prompt-sign">#</span> {{ group.name }} <span class="group-count">[{{ group.servers.length }}]</span>
+        <div id="view-card" v-else-if="isCardView" class="view-panel" :class="{ active: isCardView, 'high-density': filteredServers.length > 12 }">
+          <div v-if="!filteredServers.length" class="empty-state">
+            <template v-if="servers.length">{{ trans.noData }}</template>
+            <template v-else>{{ trans.noServer }} <a href="/admin#/admin" class="admin-link-color">{{ trans.backToAdmin }}</a>{{ trans.noServerSuffix }}</template>
           </div>
-          <div class="servers-grid">
-            <component
-              :is="currentCardComponent"
-              v-for="server in group.servers"
-              :key="serverKey(server) + currentView"
-              :server="server"
-              :sys-config="cardConfig"
-              :data-kerf-node="getServerLink(server)"
-              :to="getServerLink(server)"
-            />
+          <div v-else class="servers-grid">
+            <component :is="currentCardComponent" v-for="server in filteredServers" :key="serverKey(server)"
+              :server="server" :sys-config="cardConfig" :data-kerf-node="getServerLink(server)" :to="getServerLink(server)" />
           </div>
         </div>
-      </div>
-    </div>
 
-    <div id="view-table" v-if="currentView === 'table'" class="view-panel" :class="{ active: currentView === 'table' }">
-      <div class="table-container">
-        <table class="terminal-table">
-          <thead>
-            <tr>
-              <th></th>
-              <th>{{ trans.hostname }}</th>
-              <th>{{ trans.region }}</th>
-              <th>{{ trans.osArch }}</th>
-              <th>CPU</th>
-              <th>{{ trans.ram }}</th>
-              <th>{{ trans.disk }}</th>
-              <th>{{ trans.use }}</th>
-              <th class="table-col-conn">TCP/UDP</th>
-              <th width="95">{{ trans.dl }}</th>
-              <th width="95">{{ trans.ul }}</th>
-              <th width="70">{{ trans.update }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-if="isLoading">
-              <td class="table-empty-state" colspan="12">
-                <div class="loading-spinner-small"></div>
-                <span>$ {{ trans.loading }}</span>
-              </td>
-            </tr>
-            <tr v-else-if="filteredServers.length === 0">
-              <td class="table-empty-state" colspan="12">[*] {{ trans.noData }}</td>
-            </tr>
-            <tr 
-              v-for="server in filteredServers" 
-              :key="getServerLink(server)"
-              :data-kerf-node="getServerLink(server)"
-              @click="goToServer(server)"
-              class="table-cursor-pointer"
-              :data-region="(server.region || 'xx').toLowerCase()"
-            >
-              <td class="table-center-cell">
-                <div class="status-indicator table-status-indicator-inline" :style="{ background: getStatusColor(server) }"></div>
-              </td>
-              <td><b class="table-server-name">{{ server.name }}</b></td>
-              <td>
-                <span v-if="kerf.country_style !== 'text' && server.region && server.region !== 'xx'" class="country-os-icons">
-                  <img :src="getPublicAssetUrl('flags/' + getFlagRegionCode(server.region) + '.svg')" :alt="server.region" class="flag-img">
-                </span>
-                <span v-else-if="!server.region" class="country-os-icons">
-                  <span class="flag-fallback">🏳️</span>
-                </span>
-                {{ (server.region || 'XX').toUpperCase() }}
-              </td>
-              <td>
-                <span class="table-system-info">
-                  <OsIcon :os="server.os" />
-                  <span class="os-label">{{ formatSystemOs(server.os) }} / {{ server.arch || 'N/A' }} </span>
-                </span>
-              </td>
-              <td>
-                <div class="table-stat">
-                  <div class="stat-bar-container stat-bar-small table-usage-bar">
-                  <div class="stat-bar-fill" :style="{ width: (parseFloat(server.cpu) || 0) + '%', background: getUsageColor(parseFloat(server.cpu) || 0) }"></div>
-                </div>
-                  <span>{{ (parseFloat(server.cpu) || 0).toFixed(1) }}%</span>
-                </div>
-              </td>
-              <td>
-                <div class="table-stat">
-                  <div class="stat-bar-container table-usage-bar">
-                    <div class="stat-bar-fill" :style="{ width: (server.ram_total > 0 ? ((server.ram_used / server.ram_total) * 100).toFixed(2) : 0) + '%', background: getUsageColor(server.ram_total > 0 ? ((server.ram_used / server.ram_total) * 100) : 0) }"></div>
-                  </div>
-                  <span>{{ server.ram_total > 0 ? ((server.ram_used / server.ram_total) * 100).toFixed(2) : '0.00' }}%</span>
-                </div>
-              </td>
-              <td>
-                <div class="table-stat">
-                  <div class="stat-bar-container table-usage-bar">
-                    <div class="stat-bar-fill" :style="{ width: (server.disk_total > 0 ? ((server.disk_used / server.disk_total) * 100).toFixed(2) : 0) + '%', background: getUsageColor(server.disk_total > 0 ? ((server.disk_used / server.disk_total) * 100) : 0) }"></div>
-                  </div>
-                  <span>{{ server.disk_total > 0 ? ((server.disk_used / server.disk_total) * 100).toFixed(2) : '0.00' }}%</span>
-                </div>
-              </td>
-              <td v-if="sysConfig.show_tf && server.traffic_limit">
-                <div class="table-stat">
-                    <div class="stat-bar-container stat-bar-small table-usage-bar">
-                    <div class="stat-bar-fill" :style="{ width: Math.min(100, calcTrafficUsagePercent(server)) + '%', background: getUsageColor(calcTrafficUsagePercent(server)) }"></div>
-                  </div>
-                  <span>{{ calcTrafficUsagePercent(server).toFixed(1) }}%</span>
-                </div>
-              </td>
-              <td v-else>-</td>
-              <td class="table-conn-cell">
-                <span class="conn-pair">{{ formatConnPair(server) }}</span>
-              </td>
-              <td>{{ formatBytes(server.net_in_speed) }}/s</td>
-              <td>{{ formatBytes(server.net_out_speed) }}/s</td>
-              <td class="update-time label-small">{{ getUpdateTime(server.last_updated) }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
+        <div id="view-table" v-if="currentView === 'table'" class="view-panel" :class="{ active: currentView === 'table' }">
+          <div class="table-container">
+            <table class="terminal-table">
+              <thead>
+                <tr>
+                  <th></th>
+                  <th>{{ trans.hostname }}</th>
+                  <th>{{ trans.region }}</th>
+                  <th>{{ trans.osArch }}</th>
+                  <th>CPU</th>
+                  <th>{{ trans.ram }}</th>
+                  <th>{{ trans.disk }}</th>
+                  <th>{{ trans.use }}</th>
+                  <th class="table-col-conn">TCP/UDP</th>
+                  <th width="95">{{ trans.dl }}</th>
+                  <th width="95">{{ trans.ul }}</th>
+                  <th width="70">{{ trans.update }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-if="isLoading">
+                  <td class="table-empty-state" colspan="12">
+                    <div class="loading-spinner-small"></div>
+                    <span>$ {{ trans.loading }}</span>
+                  </td>
+                </tr>
+                <tr v-else-if="filteredServers.length === 0">
+                  <td class="table-empty-state" colspan="12">[*] {{ trans.noData }}</td>
+                </tr>
+                <tr
+                  v-for="server in filteredServers"
+                  :key="getServerLink(server)"
+                  :data-kerf-node="getServerLink(server)"
+                  @click="goToServer(server)" @keydown.enter.prevent="goToServer(server)"
+                  tabindex="0" class="table-cursor-pointer"
+                  :data-region="(server.region || 'xx').toLowerCase()"
+                >
+                  <td class="table-center-cell">
+                    <div class="status-indicator table-status-indicator-inline" :style="{ background: getStatusColor(server) }"></div>
+                  </td>
+                  <td><b class="table-server-name">{{ server.name }}</b></td>
+                  <td>
+                    <span v-if="kerf.country_style !== 'text' && server.region && server.region !== 'xx'" class="country-os-icons">
+                      <img :src="getPublicAssetUrl('flags/' + getFlagRegionCode(server.region) + '.svg')" :alt="server.region" class="flag-img">
+                    </span>
+                    <span v-else-if="!server.region" class="country-os-icons">
+                      <span class="flag-fallback">🏳️</span>
+                    </span>
+                    {{ (server.region || 'XX').toUpperCase() }}
+                  </td>
+                  <td>
+                    <span class="table-system-info">
+                      <OsIcon :os="server.os" />
+                      <span class="os-label">{{ formatSystemOs(server.os) }} / {{ server.arch || 'N/A' }} </span>
+                    </span>
+                  </td>
+                  <td>
+                    <div class="table-stat">
+                      <div class="stat-bar-container stat-bar-small table-usage-bar">
+                        <div class="stat-bar-fill" :style="{ width: (parseFloat(server.cpu) || 0) + '%', background: getUsageColor(parseFloat(server.cpu) || 0) }"></div>
+                      </div>
+                      <span>{{ (parseFloat(server.cpu) || 0).toFixed(1) }}%</span>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="table-stat">
+                      <div class="stat-bar-container table-usage-bar">
+                        <div class="stat-bar-fill" :style="{ width: (server.ram_total > 0 ? ((server.ram_used / server.ram_total) * 100).toFixed(2) : 0) + '%', background: getUsageColor(server.ram_total > 0 ? ((server.ram_used / server.ram_total) * 100) : 0) }"></div>
+                      </div>
+                      <span>{{ server.ram_total > 0 ? ((server.ram_used / server.ram_total) * 100).toFixed(2) : '0.00' }}%</span>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="table-stat">
+                      <div class="stat-bar-container table-usage-bar">
+                        <div class="stat-bar-fill" :style="{ width: (server.disk_total > 0 ? ((server.disk_used / server.disk_total) * 100).toFixed(2) : 0) + '%', background: getUsageColor(server.disk_total > 0 ? ((server.disk_used / server.disk_total) * 100) : 0) }"></div>
+                      </div>
+                      <span>{{ server.disk_total > 0 ? ((server.disk_used / server.disk_total) * 100).toFixed(2) : '0.00' }}%</span>
+                    </div>
+                  </td>
+                  <td v-if="sysConfig.show_tf && server.traffic_limit">
+                    <div class="table-stat">
+                      <div class="stat-bar-container stat-bar-small table-usage-bar">
+                        <div class="stat-bar-fill" :style="{ width: Math.min(100, calcTrafficUsagePercent(server)) + '%', background: getUsageColor(calcTrafficUsagePercent(server)) }"></div>
+                      </div>
+                      <span>{{ calcTrafficUsagePercent(server).toFixed(1) }}%</span>
+                    </div>
+                  </td>
+                  <td v-else>-</td>
+                  <td class="table-conn-cell">
+                    <span class="conn-pair">{{ formatConnPair(server) }}</span>
+                  </td>
+                  <td>{{ listMetrics.online(server) ? formatBytes(server.net_in_speed) + '/s' : '—' }}</td>
+                  <td>{{ listMetrics.online(server) ? formatBytes(server.net_out_speed) + '/s' : '—' }}</td>
+                  <td class="update-time label-small">{{ getUpdateTime(server.last_updated) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
 
-    <div id="view-map" class="view-panel" :class="{ active: currentView === 'map' }">
-      <div class="map-wrapper">
-        <div ref="mapContainer" id="map-container"></div>
+        <div id="view-map" class="view-panel" :class="{ active: currentView === 'map' }">
+          <KerfMap v-if="mapVisited" :active="currentView === 'map'" :servers="filteredServers" :accent="kerf.accent" />
+        </div>
       </div>
     </div>
     </template>
@@ -329,56 +212,6 @@
       </div>
     </div>
 
-    <div v-if="financeModalOpen" class="modal-overlay active" @click.self="financeModalOpen = false">
-      <div class="modal-dialog finance-modal-dialog">
-        <div class="modal-header">
-          <div class="modal-title">$ finance --summary</div>
-          <button class="modal-close" @click="financeModalOpen = false">✕</button>
-        </div>
-
-        <div class="finance-summary-grid">
-          <div v-for="item in financeSummaryItems" :key="item.label" class="finance-summary-card">
-            <div class="finance-summary-label">{{ item.label }}</div>
-            <div class="finance-summary-value">
-              <span class="finance-summary-symbol">{{ item.symbol }}</span>{{ item.value }}
-            </div>
-          </div>
-        </div>
-
-        <div class="finance-rate-toolbar">
-          <div>
-            <div class="finance-section-label">{{ trans.todayExchangeRates }}</div>
-            <div class="finance-source-text">{{ trans.exchangeRateSource }}: {{ financeRateSourceText }}</div>
-          </div>
-          <label class="finance-currency-picker">
-            <span>{{ trans.exchangeRateBase }}</span>
-            <select :value="financeCurrency" class="form-select" @change="setFinanceCurrency">
-              <option v-for="currency in financeRateCurrencies" :key="currency" :value="currency">
-                {{ currency }}
-              </option>
-            </select>
-          </label>
-        </div>
-
-        <div class="finance-rate-grid">
-          <div v-for="row in exchangeRateRows" :key="row.currency" class="finance-rate-row">
-            <span>{{ row.currency }}</span>
-            <b>{{ row.targetSymbol }}{{ row.rate }}</b>
-          </div>
-        </div>
-
-        <div class="finance-modal-meta">
-          <span>{{ trans.configuredPrices }}: {{ financeSummary.configuredCount }}</span>
-          <span>{{ trans.expired }}: {{ financeSummary.expiredCount }}</span>
-          <span>{{ trans.financeMissingExpire }}: {{ financeSummary.missingExpireCount }}</span>
-        </div>
-
-        <div class="modal-footer flex-justify-end">
-          <button @click="financeModalOpen = false" class="btn">OK</button>
-        </div>
-      </div>
-    </div>
-
     <LiveConnectionTimeoutModal
       :show="showLiveTimeoutModal"
       :trans="trans"
@@ -394,9 +227,10 @@
 import { ref, computed, inject, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useDashboardReturn } from '../composables/useDashboardReturn.js'
-import { readKerf, filterNodes, accentStyle, accents, listGroups as collectGroups, listSummary } from '../utils/kerf.js'
+import { readKerf, filterNodes, accentStyle, listGroups as collectGroups, listSummary } from '../utils/kerf.js'
 import KerfListSummary from '../components/KerfListSummary.vue'
 import KerfListRow from '../components/KerfListRow.vue'
+import KerfMap from '../components/KerfMap.vue'
 import KerfOverview from '../components/KerfOverview.vue'
 import { dashboardSnapshot, nextRefreshDelay } from '../utils/dashboardSnapshot.js'
 import { historyRefreshMs, reconcileServer, sampleTime, serverKey } from '../utils/dashboardRealtime.js'
@@ -415,22 +249,8 @@ import { normalizeTimestamp as normalizeMetricTimestamp } from '../utils/time.js
 import { normalizeDashboardView, normalizeDisplayMode, resolveDisplayMode } from '../utils/displayMode.js'
 import { getPlaybackElapsedMs, resolvePlaybackCursor } from '../utils/playback.js'
 import { getMikusAssetUrl, isMikusThemeEnabled, normalizeThemeOptions, setMikusThemeClass } from '../utils/themeOptions.js'
-import {
-  CURRENCY_SYMBOLS,
-  DEFAULT_EXCHANGE_RATES,
-  DISPLAY_FINANCE_CURRENCIES,
-  calculateFinanceSummary,
-  convertCnyAmount,
-  formatFinanceAmount,
-  getDailyExchangeRates,
-  getStoredFinanceCurrency,
-  normalizeFinanceCurrency,
-  setStoredFinanceCurrency
-} from '../utils/finance.js'
 
 const servers = ref([])
-const stats = ref({ total: '-', online: 0, offline: 0, globalNetRx: 0, globalNetTx: 0, globalSpeedIn: 0, globalSpeedOut: 0 })
-const unknownStats = ref(0)
 const appConfig = inject('appConfig', null)
 const takeServerPrefetch = inject('takeServerPrefetch', () => null)
 const summary = dashboardSnapshot(appConfig, getApiBases(), localStorage)
@@ -442,7 +262,6 @@ const polling = ref(false)
 const liveConnectionClosedByUser = ref(false)
 let disposed = false
 let failures = 0
-let ratesRequested = false
 let refreshTimer = null
 let lastListRead = 0
 let visibilityEpoch = 0
@@ -481,33 +300,22 @@ const cardConfig = computed(() => ({
 }))
 const query = ref('')
 const nodeSort = ref('')
-const regionStats = ref({})
 const currentView = ref('bar')
-const viewToggle = ref(null)
-const listMode = computed(() => currentView.value === 'list')
+const deck = ref(null)
 const listGroup = ref(null)
 const reportLimit = ref(null)
 const currentFilter = ref('all')
-const filterWrap = ref(null)
-const filterMeasure = ref(null)
-const filterMoreMeasure = ref(null)
-const filterVisibleCount = ref(Number.POSITIVE_INFINITY)
-const filterMoreOpen = ref(false)
-const mapInitialized = ref(false)
+const mapVisited = ref(false)
+watch(currentView, view => { if (view === 'map') mapVisited.value = true })
 const liveConnected = ref(false)
 const isLoading = ref(true)
 const sitesRemaining = ref(0)
 const hasCorsError = ref(null)
-const financeModalOpen = ref(false)
 const showLiveTimeoutModal = ref(false)
-const financeCurrency = ref('CNY')
-const exchangeRates = ref(DEFAULT_EXCHANGE_RATES)
-const exchangeRateSource = ref('default')
 const now = ref(Date.now())
 const router = useRouter()
 
 const trans = useTranslation()
-const financeRateCurrencies = DISPLAY_FINANCE_CURRENCIES
 const views = computed(() => [
   { id: 'bar', icon: '▤', label: trans.value.barChart },
   { id: 'ring', icon: '◌', label: trans.value.ringChart },
@@ -523,218 +331,50 @@ watch(isMikusTheme, (enabled) => {
   setMikusThemeClass(enabled)
 }, { immediate: true })
 
-const financeSummary = computed(() => calculateFinanceSummary(servers.value, exchangeRates.value, now.value))
-const formattedRemainingValue = computed(() => formatFinanceMetric(financeSummary.value.remainingValueCNY))
-const formattedTotalValue = computed(() => formatFinanceMetric(financeSummary.value.totalValueCNY))
-const formattedMonthlyAverageCost = computed(() => formatFinanceMetric(financeSummary.value.monthlyAverageCostCNY))
-
-const createFinanceSummaryItem = (label, metric) => ({
-  label,
-  symbol: metric.symbol,
-  value: metric.value
-})
-
-const financeSummaryItems = computed(() => [
-  createFinanceSummaryItem(trans.value.totalValue, formattedTotalValue.value),
-  createFinanceSummaryItem(trans.value.remainingValue, formattedRemainingValue.value),
-  createFinanceSummaryItem(trans.value.monthlyAverageCost, formattedMonthlyAverageCost.value)
-])
-
-const exchangeRateRows = computed(() => {
-  const baseRate = exchangeRates.value[financeCurrency.value] || DEFAULT_EXCHANGE_RATES[financeCurrency.value] || 1
-  return financeRateCurrencies.map(currency => {
-    const targetRate = exchangeRates.value[currency] || DEFAULT_EXCHANGE_RATES[currency] || 1
-    const rate = targetRate / baseRate
-    return {
-      currency,
-      targetSymbol: CURRENCY_SYMBOLS[currency] || '',
-      rate: new Intl.NumberFormat('zh-CN', {
-        maximumFractionDigits: 6,
-        minimumFractionDigits: 6
-      }).format(rate)
-    }
-  })
-})
-
-const financeRateSourceText = computed(() => {
-  const sourceText = {
-    network: trans.value.financeRateNetwork,
-    cache: trans.value.financeRateCache,
-    'stale-cache': trans.value.financeRateStaleCache,
-    default: trans.value.financeRateDefault
-  }
-  return sourceText[exchangeRateSource.value] || sourceText.default
-})
-
-const formatFinanceMetric = (amountCNY) => {
-  return formatFinanceAmount(convertCnyAmount(amountCNY, financeCurrency.value, exchangeRates.value), financeCurrency.value)
-}
-
-const setFinanceCurrency = (event) => {
-  const currency = normalizeFinanceCurrency(event?.target?.value)
-  financeCurrency.value = currency
-  setStoredFinanceCurrency(currency)
-}
-
-const loadFinanceRates = async () => {
-  if (ratesRequested || listMode.value || !cardConfig.value.show_price || !servers.value.length) return
-  ratesRequested = true
-  try {
-    const { rates, source } = await getDailyExchangeRates()
-    exchangeRates.value = rates
-    exchangeRateSource.value = source
-  } catch (e) {
-    console.log('[INFO] Finance rates fallback:', e)
-    exchangeRates.value = DEFAULT_EXCHANGE_RATES
-    exchangeRateSource.value = 'default'
-  }
-}
-
-const filterOptions = computed(() => {
-  const normalizedStats = {}
-  for (const code in regionStats.value) {
-    const lower = code.toLowerCase()
-    if (lower === 'xx') continue
-    normalizedStats[lower] = regionStats.value[code]
-  }
-  const sortedRegionStats = Object.fromEntries(
-    Object.entries(normalizedStats).sort(([codeA, countA], [codeB, countB]) => {
-      if (countB !== countA) return countB - countA
-      return codeA.localeCompare(codeB)
-    })
-  )
-  const opts = { ...sortedRegionStats }
-  if (unknownStats.value > 0) opts.unknown = unknownStats.value
-  return opts
-})
-
-const getFilterLabel = (code) => {
-  if (code === 'unknown') return '?'
-  return code.toUpperCase()
-}
-
-const filterOptionEntries = computed(() => Object.entries(filterOptions.value).map(([code, count]) => ({
-  code,
-  count,
-  label: getFilterLabel(code),
-  flagCode: code !== 'all' && code !== 'unknown' ? getFlagRegionCode(code) : ''
-})))
-
-const filterMoreLabel = computed(() => trans.value.filterMore)
-const visibleFilterOptions = computed(() => filterOptionEntries.value.slice(0, filterVisibleCount.value))
-const overflowFilterOptions = computed(() => filterOptionEntries.value.slice(filterVisibleCount.value))
-const isOverflowFilterActive = computed(() => overflowFilterOptions.value.some(item => item.code === currentFilter.value))
-
-let filterResizeObserver = null
-let filterMeasureTimer = null
-
-const getFilterMaxRows = () => window.matchMedia('(max-width: 768px)').matches ? 2 : 1
-
-const getWrappedRowCount = (widths, wrapWidth, gap) => {
-  if (widths.length === 0) return 0
-
-  let rows = 1
-  let rowWidth = 0
-
-  for (const width of widths) {
-    const nextWidth = rowWidth > 0 ? rowWidth + gap + width : width
-    if (nextWidth <= wrapWidth || rowWidth === 0) {
-      rowWidth = nextWidth
-    } else {
-      rows += 1
-      rowWidth = width
-    }
-  }
-
-  return rows
-}
-
-const updateFilterVisibleCount = () => {
-  const entries = filterOptionEntries.value
-  const wrapEl = filterWrap.value
-  const measureEl = filterMeasure.value
-  if (!wrapEl || !measureEl || entries.length === 0) {
-    filterVisibleCount.value = entries.length
-    return
-  }
-
-  const wrapWidth = wrapEl.clientWidth
-  const itemEls = Array.from(measureEl.querySelectorAll('.filter-measure-tag'))
-  if (wrapWidth <= 0 || itemEls.length === 0) return
-
-  const gap = Number.parseFloat(window.getComputedStyle(measureEl).columnGap) || 0
-  const itemWidths = itemEls.map(el => el.offsetWidth)
-  const maxRows = getFilterMaxRows()
-
-  if (getWrappedRowCount(itemWidths, wrapWidth, gap) <= maxRows) {
-    filterVisibleCount.value = entries.length
-    filterMoreOpen.value = false
-    return
-  }
-
-  const moreWidth = filterMoreMeasure.value?.offsetWidth || 70
-  let visibleCount = 0
-
-  for (let index = 0; index < itemWidths.length; index += 1) {
-    const nextVisibleCount = index + 1
-    const testWidths = [...itemWidths.slice(0, nextVisibleCount), moreWidth]
-    if (getWrappedRowCount(testWidths, wrapWidth, gap) > maxRows) break
-    visibleCount = nextVisibleCount
-  }
-
-  filterVisibleCount.value = Math.max(1, Math.min(visibleCount, entries.length - 1))
-}
-
-const scheduleFilterMeasurement = () => {
-  if (filterMeasureTimer) clearTimeout(filterMeasureTimer)
-  filterMeasureTimer = setTimeout(async () => {
-    filterMeasureTimer = null
-    await nextTick()
-    updateFilterVisibleCount()
-  }, 0)
-}
-
-const toggleFilterMore = () => {
-  filterMoreOpen.value = !filterMoreOpen.value
-}
-
-const closeFilterMoreOnOutsideClick = (event) => {
-  if (!filterWrap.value?.contains(event.target)) filterMoreOpen.value = false
-}
-
-watch(
-  () => filterOptionEntries.value.map(item => `${item.code}:${item.count}:${item.label}`).join('|'),
-  scheduleFilterMeasurement,
-  { flush: 'post' }
-)
-
-watch(filterMoreLabel, scheduleFilterMeasurement, { flush: 'post' })
-
-// In Kerf's list, the selected group scopes the overview, stats and report.
-// Search and region filters further narrow the rows and the report only.
+// All views use the same selected group and the same region/search filters.
+// The counters describe the whole group, even when a query narrows the results.
 const listGroups = computed(() => collectGroups(servers.value))
 const listMetrics = {
   online: s => isServerOnline(s, s.current_timestamp || now.value),
   usage: getTrafficUsageBytes
 }
-const groupServers = computed(() => listMode.value && listGroup.value !== null
+const groupServers = computed(() => listGroup.value !== null
   ? servers.value.filter(s => (s.server_group || '') === listGroup.value)
   : servers.value)
-const listStats = computed(() => listSummary(groupServers.value, listMetrics.online, listMetrics.usage))
+const stats = computed(() => listSummary(groupServers.value, listMetrics.online))
 const region = s => s.region && s.region.toLowerCase() !== 'xx' ? s.region.toLowerCase() : 'unknown'
-const selectListGroup = name => {
+// A short result (especially a single table row) must not clamp the viewport
+// to the end of the page. Reserve only the height that was already visible.
+function keepDeckPosition() {
+  const el = deck.value
+  if (!el) return
+  const { top, bottom } = el.getBoundingClientRect()
+  const tail = el.parentElement.getBoundingClientRect().bottom - bottom
+  el.style.setProperty('--deck-offset', Math.floor(top + tail) + 'px')
+  return top
+}
+
+const selectListGroup = async name => {
+  if (name === listGroup.value) return
+  const top = keepDeckPosition()
   listGroup.value = name
-  if (!groupServers.value.some(s => region(s) === currentFilter.value)) currentFilter.value = 'all'
+  if (currentFilter.value !== 'all' && !groupServers.value.some(s => region(s) === currentFilter.value)) currentFilter.value = 'all'
+  // The report above the tabs can change height with the selected group.
+  await nextTick()
+  if (deck.value && Number.isFinite(top)) {
+    const dy = deck.value.getBoundingClientRect().top - top
+    if (Math.abs(dy) >= 1) window.scrollBy({ top: dy, behavior: 'instant' })
+  }
 }
 watch([listGroups, sitesRemaining, lastSync], ([groups, remaining, synced]) => {
   if (remaining || !synced) return
   if (listGroup.value !== null && !groups.some(g => g.name === listGroup.value)) listGroup.value = null
-  if (currentFilter.value !== 'all' && !servers.value.some(s => region(s) === currentFilter.value)) currentFilter.value = 'all'
+  if (currentFilter.value !== 'all' && !groupServers.value.some(s => region(s) === currentFilter.value)) currentFilter.value = 'all'
 })
 const filteredServers = computed(() => {
   const matches = currentFilter.value === 'all' ? groupServers.value : groupServers.value.filter(s =>
     region(s) === currentFilter.value)
-  return filterNodes(matches, query.value, nodeSort.value, listMode.value ? listMetrics : null)
+  return filterNodes(matches, query.value, nodeSort.value, listMetrics)
 })
 const listCaption = computed(() => {
   const zh = currentLang.value.startsWith('zh')
@@ -747,16 +387,6 @@ const listCaption = computed(() => {
   return `${total} ${label}` + (n ? ` · ${n} ${zh ? '个分组' : trans.value.group}` : '')
 })
 
-const groupedServers = computed(() => {
-  const groups = new Map()
-  for (const server of filteredServers.value) {
-    const name = nodeSort.value ? trans.value.kerfNodes : (server.server_group || 'Default')
-    if (!groups.has(name)) groups.set(name, [])
-    groups.get(name).push(server)
-  }
-  return Array.from(groups, ([name, servers]) => ({ name, servers }))
-})
-
 // Old list preferences used "bar" to mean compact rows. Keep card choices separate.
 const viewKey = () => STORAGE.VIEW_PREFERENCE + (kerf.value.layout === 'list' ? ':list:v2' : '')
 const isCardView = computed(() => currentView.value === 'bar' || currentView.value === 'ring')
@@ -764,40 +394,19 @@ const currentCardComponent = computed(() => currentView.value === 'ring' ? Serve
 
 const switchView = (viewName) => {
   const normalizedView = normalizeDashboardView(viewName, sysConfig.value.display_mode)
-  const crossingList = (normalizedView === 'list') !== listMode.value
-  const top = crossingList ? viewToggle.value?.getBoundingClientRect().top : undefined
+  if (currentView.value === normalizedView) return
+  keepDeckPosition()
   currentView.value = normalizedView
-  // The user may have chosen a different region outside this group's scope.
-  if (listMode.value && listGroup.value !== null && currentFilter.value !== 'all' &&
-      !groupServers.value.some(s => region(s) === currentFilter.value)) listGroup.value = null
-  filterMoreOpen.value = false
   localStorage.setItem(viewKey(), normalizedView)
-  if (crossingList) nextTick(() => {
-    if (!listMode.value) {
-      scheduleFilterMeasurement()
-      loadFinanceRates()
-    }
-    // Keep the view buttons under the user's finger as the overview changes height.
-    if (viewToggle.value && top >= 0 && top < window.innerHeight) {
-      window.scrollBy({ top: viewToggle.value.getBoundingClientRect().top - Math.max(top, listMode.value ? 64 : 0), behavior: 'instant' })
-    }
-  })
-  if (normalizedView === 'map' && !mapInitialized.value) {
-    initMap()
-    mapInitialized.value = true
-  } else if (normalizedView === 'map' && window.myMap) {
-    nextTick(() => window.myMap?.invalidateSize())
-  }
 }
 
 const setFilter = (code) => {
   const nextFilter = code.toLowerCase()
   currentFilter.value = currentFilter.value === nextFilter ? 'all' : nextFilter
-  filterMoreOpen.value = false
 }
 
 const getStatusColor = (server) => {
-  return isServerOnline(server) ? 'var(--accent-green)' : 'var(--accent-red)'
+  return listMetrics.online(server) ? 'var(--accent-green)' : 'var(--accent-red)'
 }
 
 const formatConnCount = (value) => {
@@ -1035,48 +644,9 @@ const advanceServerClocks = () => {
   applyPlaybackSamples()
 }
 
-const recomputeStats = (currentTs = Date.now()) => {
-  const list = servers.value || []
-  let online = 0
-  let speedIn = 0, speedOut = 0, netRx = 0, netTx = 0
-  const regionCounts = Object.create(null)
-  let unknownCount = 0
-  for (const s of list) {
-    if (isServerOnline(s, currentTs)) {
-      online++
-      speedIn += parseFloat(s.net_in_speed) || 0
-      speedOut += parseFloat(s.net_out_speed) || 0
-    }
-    netRx += parseFloat(s.net_rx) || 0
-    netTx += parseFloat(s.net_tx) || 0
-    if (s.region && s.region.toLowerCase() !== 'xx') {
-      const key = String(s.region).toUpperCase()
-      regionCounts[key] = (regionCounts[key] || 0) + 1
-    } else {
-      unknownCount++
-    }
-  }
-  stats.value = {
-    total: list.length,
-    online,
-    offline: list.length - online,
-    globalNetRx: netRx,
-    globalNetTx: netTx,
-    globalSpeedIn: speedIn,
-    globalSpeedOut: speedOut
-  }
-  const codes = Object.keys(regionCounts)
-  if (codes.length !== Object.keys(regionStats.value).length || codes.some(k => regionCounts[k] !== regionStats.value[k])) {
-    regionStats.value = regionCounts
-  }
-  unknownStats.value = unknownCount
-}
-
 const runDashboardTick = () => {
   now.value = Date.now()
   advanceServerClocks()
-  recomputeStats(now.value)
-  if (currentView.value === 'map') drawMarkers()
   // Live frames contain metrics for subscribed IDs only. Reconcile the roster
   // and history once per bucket even if the socket never disconnects.
   if (canAutoRefresh() && liveConnected.value && refreshTimer === null &&
@@ -1135,7 +705,6 @@ function scheduleFallback() {
 function displayData(data) {
   now.value = Date.now()
   servers.value = mergeServersIntoList(data.servers)
-  recomputeStats(now.value)
   sysConfig.value = {
     show_price: data.sysConfig?.show_price ?? true,
     show_expire: data.sysConfig?.show_expire ?? true,
@@ -1159,7 +728,6 @@ function displayData(data) {
   lastSync.value = now.value
   loadFailed.value = false
   isLoading.value = false
-  drawMarkers()
 }
 
 async function refreshData() {
@@ -1192,15 +760,8 @@ async function refreshData() {
       data = await fetchServersAll(takeServerPrefetch())
       if (obsolete()) return
       displayData(data)
-      summary.save(stats.value, lastSync.value)
+      summary.save(listGroup.value === null ? stats.value : listSummary(servers.value, listMetrics.online), lastSync.value)
     }
-    if (firstLoad || failures) {
-      await nextTick()
-      if (obsolete()) return
-      scheduleFilterMeasurement()
-      if (currentView.value === 'map' && !mapInitialized.value) switchView('map')
-    }
-    loadFinanceRates()
     failures = 0
     for (const [key, samples] of playbackBuffers) {
       const row = nodesByKey.value.get(key)
@@ -1231,7 +792,6 @@ async function refreshData() {
 //   - 订阅 "all"，收到任何服务器的更新都会合并对应 server 的指标
 // -------------------------------------------------------------------------
 let liveSockets = []
-let themeObserver = null
 let timeUpdateInterval = null
 
 const stopLiveSockets = () => {
@@ -1320,128 +880,6 @@ const handleVisibility = () => {
   }
 }
 
-const initMap = () => {
-  if (!window.L) {
-    const script = document.createElement('script')
-    script.src = getPublicAssetUrl('files/leaflet.js')
-    script.onload = () => {
-      loadLeafletCSS()
-    }
-    document.head.appendChild(script)
-  } else {
-    loadLeafletCSS()
-  }
-}
-
-const loadLeafletCSS = () => {
-  if (disposed) return
-  if (document.querySelector('link[data-kerf-leaflet]')?.sheet) return createMap()
-  const link = document.createElement('link')
-  link.dataset.kerfLeaflet = ''
-  link.rel = 'stylesheet'
-  link.href = getPublicAssetUrl('files/leaflet.css')
-  document.head.appendChild(link)
-  link.onload = () => {
-    createMap()
-  }
-}
-
-const isMobile = () => /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || window.innerWidth < 768
-
-const createMap = () => {
-  if (disposed) return
-  const mobileView = isMobile()
-  window.myMap = window.L.map('map-container', {
-    zoomControl: false,
-    attributionControl: false,
-    minZoom: mobileView ? 1 : 1
-  }).setView(mobileView ? [35, 105] : [30, 10], mobileView ? 1 : 2)
-
-  window.L.control.zoom({ position: 'bottomright' }).addTo(window.myMap)
-
-  fetch(getPublicAssetUrl('files/world.zh.json'))
-    .then(res => res.json())
-    .then(worldGeoJson => {
-      if (disposed) return
-      window.worldGeoJson = worldGeoJson
-      drawMarkers()
-    })
-    .catch(e => console.error('[ERROR] Map load failed', e))
-}
-
-const regionCoords = {
-  'US': [37.09, -95.71], 'CN': [35.86, 104.19], 'JP': [36.20, 138.25], 'HK': [22.31, 114.16],
-  'SG': [1.35, 103.81], 'KR': [35.90, 127.76], 'DE': [51.16, 10.45], 'GB': [55.37, -3.43],
-  'NL': [52.13, 5.29], 'FR': [46.22, 2.21], 'CA': [56.13, -106.34], 'AU': [-25.27, 133.77],
-  'IN': [20.59, 78.96], 'BR': [-14.23, -51.92], 'RU': [61.52, 105.31], 'ZA': [-30.55, 22.93],
-  'TW': [23.69, 120.96], 'IT': [41.87, 12.56], 'SE': [60.12, 18.64], 'CH': [46.81, 8.22],
-  'ES': [40.46, -3.74], 'PL': [51.91, 19.14], 'FI': [61.92, 25.74], 'NO': [60.47, 8.46],
-  'DK': [56.26, 9.50], 'IE': [53.14, -7.69], 'AT': [47.51, 14.55], 'TR': [38.96, 35.24],
-  'AE': [23.42, 53.84], 'MY': [4.21, 101.97], 'TH': [15.87, 100.99], 'VN': [14.05, 108.27],
-  'PH': [12.87, 121.77], 'ID': [-0.78, 113.92]
-}
-
-let markersLayer, geoJsonLayer, currentMapDataStr = ""
-
-const getThemeColors = () => {
-  const isLight = document.body.classList.contains('light')
-  return {
-    bgPrimary: isLight ? '#0a0e14' : '#0a0e14',
-    bgSecondary: isLight ? '#e8e8e0' : '#12171f',
-    borderColor: isLight ? '#1e2a3a' : '#1e2a3a',
-    accentGreen: accents[kerf.value.accent][isLight ? 0 : 1],
-    colorBlack: isLight ? '#fff' : '#000',
-    colorWhite: isLight ? '#fff' : '#fff'
-  }
-}
-
-const drawMarkers = () => {
-  if (!window.myMap || !window.worldGeoJson) return
-
-  const newDataStr = JSON.stringify(regionStats.value)
-  if (currentMapDataStr === newDataStr) return
-  currentMapDataStr = newDataStr
-
-  if (geoJsonLayer) window.myMap.removeLayer(geoJsonLayer)
-  if (markersLayer) markersLayer.clearLayers()
-  else markersLayer = window.L.layerGroup().addTo(window.myMap)
-
-  const colors = getThemeColors()
-  const activeIso2 = {}
-  for (const code in regionStats.value) {
-    const upperCode = code.toUpperCase()
-    activeIso2[upperCode] = true
-    if (upperCode === 'HK' || upperCode === 'TW' || upperCode === 'MO') {
-      activeIso2['CN'] = true
-    }
-  }
-
-  geoJsonLayer = window.L.geoJSON(window.worldGeoJson, {
-    style: function(feature) {
-      const isActive = activeIso2[feature.properties.iso_a2]
-      return {
-        fillColor: isActive ? colors.accentGreen : colors.borderColor,
-        weight: 1,
-        opacity: 0.8,
-        color: colors.bgPrimary,
-        fillOpacity: isActive ? 0.4 : 0.2
-      }
-    }
-  }).addTo(window.myMap)
-
-  for (const [code, count] of Object.entries(regionStats.value)) {
-    const upperCode = code.toUpperCase()
-    if (regionCoords[upperCode]) {
-      const icon = window.L.divIcon({
-        className: 'custom-map-marker',
-        html: `<div style="background:${colors.accentGreen}; color:${colors.colorBlack}; border-radius:50%; width:22px; height:22px; display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:bold; border:2px solid ${colors.bgPrimary}; box-shadow:0 0 10px ${colors.accentGreen}80; font-family:JetBrains Mono,monospace;">${count}</div>`,
-        iconSize: [22,22]
-      })
-      window.L.marker(regionCoords[upperCode], {icon: icon}).addTo(markersLayer)
-    }
-  }
-}
-
 const getServerLink = (server) => {
   const bases = getApiBases()
   const path = `/server/${encodeURIComponent(server.id)}`
@@ -1461,8 +899,6 @@ const handleThemeOptionsChanged = (event) => {
 }
 
 onMounted(async () => {
-  financeCurrency.value = getStoredFinanceCurrency()
-
   await loadDashboardConfig()
   if (disposed) return
   const rawSavedView = localStorage.getItem(viewKey())
@@ -1475,48 +911,17 @@ onMounted(async () => {
   await refreshData()
   await nextTick()
   if (disposed) return
-  scheduleFilterMeasurement()
-  if (window.ResizeObserver && filterWrap.value) {
-    filterResizeObserver = new ResizeObserver(scheduleFilterMeasurement)
-    filterResizeObserver.observe(filterWrap.value)
-  } else {
-    window.addEventListener('resize', scheduleFilterMeasurement)
-  }
-  document.addEventListener('click', closeFilterMoreOnOutsideClick)
   window.addEventListener('theme-options-changed', handleThemeOptionsChanged)
 
   startClock()
-
-  if (currentView.value === 'map' && !isLoading.value && !loadFailed.value && !mapInitialized.value) {
-    switchView('map')
-  }
-
-  themeObserver = new MutationObserver((mutations) => {
-    mutations.forEach((mutation) => {
-      if (mutation.attributeName === 'class' && currentView.value === 'map') {
-        currentMapDataStr = ''
-        drawMarkers()
-      }
-    })
-  })
-  themeObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] })
 })
 
 onUnmounted(() => {
   disposed = true
   document.removeEventListener('visibilitychange', handleVisibility)
-  document.removeEventListener('click', closeFilterMoreOnOutsideClick)
   window.removeEventListener('theme-options-changed', handleThemeOptionsChanged)
-  window.removeEventListener('resize', scheduleFilterMeasurement)
-  if (filterMeasureTimer) clearTimeout(filterMeasureTimer)
-  if (filterResizeObserver) filterResizeObserver.disconnect()
   if (timeUpdateInterval) clearInterval(timeUpdateInterval)
   stopLiveSockets()
-  if (themeObserver) themeObserver.disconnect()
-  if (mapInitialized.value && window.myMap) {
-    window.myMap.remove()
-    window.myMap = null
-  }
 })
 const { rememberNode, restored } = useDashboardReturn({ currentFilter, query, nodeSort, listGroup, reportLimit, lastSync, sitesRemaining })
 </script>

@@ -1,6 +1,6 @@
 <template>
   <div class="container kerf-detail" :style="accentStyle(kerf.accent)" :data-country="kerf.country_style">
-    <TerminalHeader :title="server.name || appConfig?.site_title || 'Kerf Status'" />
+    <TerminalHeader :title="appConfig?.site_title || 'Kerf Status'" @click.capture="onHeaderClick" />
     
     <div v-if="detailFailed" class="kerf-wait" role="alert">
       <p>{{ currentLang.startsWith('zh') ? '暂时无法读取节点数据' : 'Could not load node data' }}</p>
@@ -14,54 +14,39 @@
 
     <template v-else>
     
-    <div class="nav-bar">
+    <div class="host-card-header">
       <router-link to="/" class="back-btn" @click.capture="returnToDashboard">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <polyline points="15 18 9 12 15 6"></polyline>
         </svg>
         {{ trans.back }}
       </router-link>
-      <div class="time-selector" v-show="historyLoaded" id="time-selector">
-        <button 
-          v-for="option in timeOptions" 
-          :key="option.hours"
-          class="time-btn"
-          :class="{ active: currentHours === option.hours }"
-          @click="setTimeRange(option.hours)"
-        >{{ option.label }}</button>
-      </div>
-    </div>
-
-    <div v-if="historyFailed" role="alert" class="kerf-history-error">
-      {{ currentLang.startsWith('zh') ? '历史数据加载失败' : 'Could not load history' }}
-      <button type="button" class="btn" @click="setTimeRange(retryHours)">{{ trans.refresh }}</button>
-    </div>
-    <div class="host-card">
-      <div class="host-card-header">
-        <div class="host-name">
-
-          <span v-if="server.region && server.region !== 'xx'" class="country-os-icons">
+      <h1 class="host-name">
+        <span v-node-title>{{ server.name || appConfig?.site_title || 'Kerf Status' }}</span>
+      </h1>
+      <div class="node-state">
+        <span class="country-os-icons">
+          <template v-if="server.region && server.region !== 'xx'">
             <small v-if="kerf.country_style === 'text'" class="kerf-country">{{ server.region.toUpperCase() }}</small>
             <img v-else :src="getPublicAssetUrl('flags/' + getFlagRegionCode(server.region) + '.svg')" :alt="server.region" class="flag-img">
-            <OsIcon :os="server.os" />
-          </span>
-          <span v-else class="country-os-icons">
-            <span class="flag-fallback">🏳️</span>
-            <OsIcon :os="server.os" />
-          </span>
-          <span v-node-title>{{ server.name || appConfig?.site_title || 'Kerf Status' }}</span>
-
-        </div>
+          </template>
+          <OsIcon v-if="server.os" :os="server.os" />
+        </span>
         <span class="status-badge" :class="{ online: isOnline, offline: !isOnline }">
           <span class="pulse-dot" :class="{ online: isOnline, offline: !isOnline }"></span>
           <span>{{ isOnline ? trans.online : trans.offline }}</span>
         </span>
       </div>
+    </div>
+
+    <div class="node-stats">
+      <div><b>{{ server.cpu != null ? cpuPercent + '%' : '—' }}</b>{{ trans.cpuUsage }}</div>
+      <div><b>{{ server.ram_total > 0 ? ramPercent + '%' : '—' }}</b>{{ trans.memoryUsage }}</div>
+      <div><b>{{ server.disk_total > 0 ? diskPercent + '%' : '—' }}</b>{{ trans.diskUsage }}</div>
+      <div><b>{{ formatUptime(server.boot_time) }}</b>{{ trans.uptime }}</div>
+    </div>
+    <div class="host-card">
       <div class="sysinfo-grid" id="info-panel">
-        <div class="sysinfo-item">
-          <span class="sysinfo-label">{{ trans.uptime }}</span>
-          <span class="sysinfo-value">{{ formatUptime(server.boot_time) }}</span>
-        </div>
         <div class="sysinfo-item" v-if="server.expire_date">
           <span class="sysinfo-label">{{ trans.expire }}</span>
           <span class="sysinfo-value" :class="{ 'expired': isExpired }">{{ expireDaysText }}</span>
@@ -92,15 +77,24 @@
         </div>
         <div class="sysinfo-item">
           <span class="sysinfo-label">{{ trans.totalTraffic }}</span>
-          <span class="sysinfo-value sysinfo-small">↓ {{ formatBytes(server.net_rx) }} / ↑ {{ formatBytes(server.net_tx) }}</span>
+          <span class="sysinfo-value transfer-pair">
+            <span>↓ {{ formatBytes(server.net_rx) }}</span>
+            <span>↑ {{ formatBytes(server.net_tx) }}</span>
+          </span>
         </div>
         <div class="sysinfo-item">
           <span class="sysinfo-label">{{ trans.realtimeSpeed }}</span>
-          <span class="sysinfo-value sysinfo-small">↓ {{ formatBytes(server.net_in_speed) }}/s / ↑ {{ formatBytes(server.net_out_speed) }}/s</span>
+          <span class="sysinfo-value transfer-pair">
+            <span>↓ {{ formatBytes(server.net_in_speed) }}/s</span>
+            <span>↑ {{ formatBytes(server.net_out_speed) }}/s</span>
+          </span>
         </div>
         <div class="sysinfo-item" v-if="server.net_rx_monthly != null || server.net_tx_monthly != null">
           <span class="sysinfo-label">{{ trans.monthlyTraffic }}</span>
-          <span class="sysinfo-value sysinfo-small">↓ {{ formatBytes(server.net_rx_monthly) }} / ↑ {{ formatBytes(server.net_tx_monthly) }}</span>
+          <span class="sysinfo-value transfer-pair">
+            <span>↓ {{ formatBytes(server.net_rx_monthly) }}</span>
+            <span>↑ {{ formatBytes(server.net_tx_monthly) }}</span>
+          </span>
         </div>
         <div class="sysinfo-item" v-if="server.net_rx_monthly != null || server.net_tx_monthly != null">
           <span class="sysinfo-label">{{ trans.monthlyTrafficLimit }}</span>
@@ -119,6 +113,20 @@
           <span class="sysinfo-value sysinfo-small">{{ lastUpdateText }}</span>
         </div>
       </div>
+    </div>
+
+    <div class="time-selector" id="time-selector" role="group"
+      :aria-label="currentLang.startsWith('zh') ? '历史时间范围' : 'History range'"
+      :style="{ '--ranges': timeOptions.length, '--selected': timeOptions.findIndex(option => option.hours === currentHours) }">
+      <button v-for="option in timeOptions" :key="option.hours" type="button"
+        class="time-btn" :class="{ active: currentHours === option.hours }"
+        :aria-pressed="currentHours === option.hours" :disabled="!historyLoaded"
+        @click="setTimeRange(option.hours)"
+      >{{ option.label }}</button>
+    </div>
+    <div v-if="historyFailed" role="alert" class="kerf-history-error">
+      {{ currentLang.startsWith('zh') ? '历史数据加载失败' : 'Could not load history' }}
+      <button type="button" class="btn" @click="setTimeRange(retryHours)">{{ trans.refresh }}</button>
     </div>
 
     <div class="charts-container">
@@ -406,6 +414,7 @@
 </template>
 
 <script setup>
+import '../styles/kerfDetail.css'
 import { ref, computed, inject, onMounted, onUnmounted, nextTick, h } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import TerminalHeader from '../components/TerminalHeader.vue'
@@ -436,6 +445,9 @@ const returnToDashboard = event => {
       event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
   event.preventDefault()
   router.back()
+}
+const onHeaderClick = event => {
+  if (event.target.closest?.('.kerf-brand')) returnToDashboard(event)
 }
 const appConfig = inject('appConfig', null)
 const kerf = computed(() => readKerf(appConfig?.theme_options))

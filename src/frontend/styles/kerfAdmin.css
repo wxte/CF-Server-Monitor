@@ -1,0 +1,210 @@
+/* Match the list's header and gutters. Keep the existing table and form controls. */
+#admin-content { max-width:1192px; padding-inline:16px }
+#admin-content > .terminal-header {
+  position:sticky; top:0; z-index:100; min-height:56px; padding:6px 0;
+  margin:0; background:var(--bg-primary);
+}
+#admin-content .kerf-summary { margin:24px 0 18px }
+#admin-content .panel-header { gap:10px; margin:0 0 18px }
+#admin-content .panel-title {
+  margin:0; font:400 26px/1.25 var(--kerf-title); color:var(--text-primary);
+  letter-spacing:-.02em; overflow-wrap:anywhere;
+}
+#admin-content .header-actions {
+  display:flex; flex-wrap:wrap; align-items:center; gap:6px; min-width:0; max-width:100%;
+}
+#admin-content .header-actions .btn { margin:0; padding:7px 12px }
+#admin-content .admin-site-select { min-width:0; max-width:100% }
+#admin-content .stats-grid {
+  grid-template-columns:repeat(2,minmax(0,1fr)); margin:0; gap:0;
+  background:var(--bg-primary); border-radius:14px;
+}
+#admin-content .stats-grid .stat-card {
+  flex-direction:column-reverse; justify-content:center; align-items:center; gap:6px;
+  padding:12px 8px; border:0; background:var(--bg-primary); min-width:0;
+}
+#admin-content .stat-card .stat-main-value {
+  font:500 12px/18px var(--kerf-mono); font-variant-numeric:tabular-nums;
+  letter-spacing:normal; color:var(--text-primary); white-space:nowrap;
+}
+#admin-content .stat-card .stat-label {
+  margin:0; font:12px/20px var(--kerf-sans); gap:6px; letter-spacing:normal;
+  color:var(--text-secondary); overflow-wrap:anywhere;
+}
+#admin-content .stat-label::before { flex:none }
+
+/* Reserve the space below the tabs when switching to a shorter panel. */
+#admin-content .admin-workspace { min-height:calc(100svh - 108px); margin:0 }
+#admin-content .tabs {
+  display:flex; gap:4px; padding:4px; margin:0 auto 18px; width:fit-content; max-width:100%;
+  border:0; border-radius:999px; background:var(--bg-secondary); overflow-x:auto;
+  flex-wrap:nowrap; scrollbar-width:none;
+}
+#admin-content .tabs::-webkit-scrollbar { display:none }
+#admin-content .tab-btn {
+  flex:none; display:inline-flex; justify-content:center; align-items:center;
+  padding:0 clamp(7px,2.3vw,14px); height:38px; min-height:38px; border:0;
+  border-radius:999px; font:500 13px/20px var(--kerf-sans); color:var(--text-secondary);
+  white-space:nowrap; background:transparent; transition:color .15s,background-color .15s;
+}
+#admin-content .tab-btn:hover { color:var(--text-primary) }
+#admin-content .tab-btn.active { color:var(--bg-primary); background:var(--text-primary) }
+#admin-content .tab-btn:focus-visible { outline-offset:-3px; outline-color:currentColor }
+#admin-content .tab-content.active { animation:none }
+#admin-content .btn {
+  transition:background-color .15s,border-color .15s,color .15s,opacity .15s;
+  justify-content:center; line-height:1.35;
+}
+#admin-content .tab-content :is(button,input,select,textarea,a) { scroll-margin-block:68px 96px }
+#admin-content :is(.toolbar-input,.toolbar-select,.form-input,.form-textarea,.form-select) {
+  font-family:var(--kerf-sans); border-radius:9px; max-width:100%;
+}
+#admin-content .alert-stack { margin:0 0 10px; color:var(--text-secondary) }
+#admin-content .toolbar { gap:8px; margin:0 0 12px }
+#admin-content .toolbar :is(.toolbar-input,.toolbar-select,.btn) { min-height:42px }
+#admin-content :is(.toolbar,.batch-actions) .btn { margin:0 }
+#admin-content .batch-actions { margin:0 0 16px }
+#admin-content .batch-actions .btn { background:transparent }
+#admin-content .batch-actions .btn:not(:disabled):hover { background:var(--bg-hover); color:var(--text-primary) }
+#admin-content .batch-actions .btn-red:not(:disabled):hover { color:var(--accent-red) }
+
+/* One separator per server. Keep the click targets independent of clipped text. */
+#tab-servers .table-wrapper {
+  border:0; border-top:1px solid var(--border-color); border-radius:0; background:none;
+}
+#tab-servers .server-row {
+  background:var(--bg-primary); transition:background-color .15s;
+}
+#tab-servers .server-row:has(.server-checkbox:checked) { background:var(--bg-hover) }
+#tab-servers .server-row.drag-over { box-shadow:inset 0 2px var(--text-primary) }
+#tab-servers .server-name-link {
+  min-width:0; font:500 15px/22px var(--kerf-sans); overflow-wrap:anywhere;
+}
+#tab-servers .server-name-link:hover { text-decoration:underline; text-underline-offset:3px }
+#tab-servers .country-os-icons { flex:none; gap:6px }
+#tab-servers .flag-img { width:16px; height:12px; object-fit:cover; filter:none }
+#tab-servers .os-icon-img { width:14px; height:14px; filter:grayscale(1); opacity:.65 }
+#tab-servers .server-ip-list { font:12px/18px var(--kerf-mono) }
+#tab-servers .date-text { white-space:nowrap; font-variant-numeric:tabular-nums }
+#tab-servers .row-status span { font:500 12px/18px var(--kerf-sans); white-space:nowrap }
+#tab-servers input[type=checkbox] { accent-color:var(--text-primary) }
+#tab-servers .action-btns { flex-wrap:nowrap; gap:4px }
+#tab-servers .action-btns button {
+  margin:0; border:1px solid transparent; border-radius:50%; background:transparent;
+  padding:0; width:40px; height:40px;
+}
+#tab-servers .action-btns button:hover { background:var(--bg-secondary); border-color:var(--border-active) }
+#tab-servers .action-btns .btn-red:hover { color:var(--accent-red) }
+#tab-servers .row-expand { background:transparent }
+@media (hover:hover) {
+  #tab-servers .server-row:hover { background:var(--bg-hover) }
+}
+@media (max-width:900px) {
+  #tab-servers .server-row {
+    grid-template-columns:30px minmax(0,1fr) auto 34px; padding:8px 2px;
+    border:0; border-bottom:1px solid var(--border-color); border-radius:0; margin:0;
+  }
+  #tab-servers .server-row > td:nth-child(2) { grid-area:1 / 1 }
+  #tab-servers .server-row:not(.expanded-row) .server-name-link span {
+    display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden;
+  }
+  #tab-servers .server-row .row-actions {
+    margin:4px 0 0; padding:0 0 0 22px; border:0; gap:4px; flex-wrap:wrap;
+  }
+  #tab-servers .row-actions .action-group { margin-left:auto }
+  #tab-servers .server-ip-line { min-height:26px }
+  #tab-servers .row-extra { overflow-wrap:anywhere; min-width:0 }
+  #tab-servers .row-extra .tag-list { min-width:0; justify-content:flex-end }
+  #tab-servers .admin-tag-list .badge { max-width:100%; white-space:normal; overflow-wrap:anywhere }
+}
+@media (min-width:600px) and (max-width:900px) {
+  #tab-servers .server-row { grid-template-columns:34px minmax(0,1fr) auto auto 36px; column-gap:8px }
+  #tab-servers .server-row .drag-handle { grid-column:5 }
+  #tab-servers .server-row .row-address { grid-column:2 / 4 }
+  #tab-servers .server-row .row-actions { grid-area:1 / 4 / 3 / 5; margin:0; padding:0 }
+}
+@media (min-width:901px) {
+  #tab-servers .table-wrapper { overflow-x:auto; border-bottom:1px solid var(--border-color) }
+  #tab-servers .kerf-admin-table :is(td,th) { padding:12px 8px }
+  #tab-servers .kerf-admin-table th { font-size:12px; background:var(--bg-secondary) }
+  #tab-servers .kerf-admin-table td { height:72px }
+  #tab-servers .row-title { min-width:158px; max-width:235px }
+  #tab-servers .server-row .row-extra { max-width:175px; overflow-wrap:anywhere }
+  #tab-servers .row-address { min-width:122px }
+  #tab-servers .kerf-admin-table :is(th:last-child,.row-actions) {
+    position:sticky; right:0; z-index:1; box-shadow:-1px 0 var(--border-color);
+  }
+  #tab-servers .row-actions { background:inherit }
+  #tab-servers .action-btns button { width:34px; height:34px }
+}
+
+/* Flat settings groups, with a visible boundary between adjacent sections. */
+#admin-content .settings-grid { gap:20px; grid-template-columns:minmax(0,1fr) }
+#admin-content .settings-section {
+  background:none; min-width:0; padding:18px 0 0; margin:0;
+  border:0; border-top:1px solid var(--border-color); border-radius:0;
+}
+#admin-content .section-title {
+  font:500 18px/26px var(--kerf-sans); margin:0 0 16px; color:var(--text-primary);
+}
+#admin-content .settings-section > .section-title > span:first-child { display:none }
+#admin-content .form-label { line-height:1.5; letter-spacing:normal; color:var(--text-secondary) }
+#admin-content .form-group { min-width:0 }
+#admin-content .settings-save-bar {
+  background:var(--bg-primary); border:0; border-top:1px solid var(--border-color);
+  border-radius:0; box-shadow:none; bottom:0; padding:10px 0 max(10px,env(safe-area-inset-bottom));
+}
+#admin-content .settings-save-bar .btn { min-height:42px; min-width:140px; margin:0 }
+#tab-database .settings-section + .settings-section { margin-top:20px }
+#tab-database .btn-lg { white-space:normal; margin:0; min-height:42px }
+#tab-theme-store .theme-warning { border-radius:10px; margin-bottom:16px }
+#tab-theme-store .theme-current-card {
+  margin:0 0 18px; padding:14px; gap:12px; border-radius:12px; background:var(--bg-secondary);
+}
+#tab-theme-store .theme-current-thumb { border-radius:8px; background:var(--bg-primary) }
+#tab-theme-store .theme-current-name { font:500 16px/22px var(--kerf-sans) }
+#tab-theme-store .theme-inuse-badge { border:0; padding:0; font-size:12px }
+#tab-theme-store .theme-current-title-row .kerf-open {
+  border:1px solid var(--text-primary); color:var(--bg-primary); background:var(--text-primary);
+  min-height:38px; margin:0; padding:7px 14px;
+}
+#tab-theme-store .theme-card { min-width:0; border-radius:12px; background:var(--bg-primary) }
+#tab-theme-store .theme-current-title-row .kerf-open:hover { opacity:.85 }
+#tab-theme-store .theme-actions .btn { white-space:normal; overflow-wrap:anywhere; margin:0 }
+#tab-theme-store .theme-tags .theme-tag { border-radius:999px }
+.kerf-admin-page .login-container,#admin-content .modal-dialog,body dialog.kerf-editor {
+  border-radius:14px; box-shadow:none; background:var(--bg-card-solid);
+}
+body dialog.kerf-editor :is(input,textarea,select) { font-family:var(--kerf-sans) }
+body dialog.kerf-editor .fields { gap:20px }
+body dialog.kerf-editor .swatches label { border-radius:9px }
+
+@media (min-width:640px) {
+  #admin-content .kerf-summary { margin:38px 0 22px }
+  #admin-content .panel-title { font-size:32px }
+  #admin-content .stats-grid { grid-template-columns:repeat(4,minmax(0,1fr)); gap:1px; background:var(--border-color) }
+  #admin-content .stats-grid .stat-card { padding:16px 8px; gap:5px }
+  #admin-content .tab-btn { font-size:14px; padding-inline:16px }
+  #admin-content .settings-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:28px }
+}
+@media (min-width:801px) {
+  #admin-content { padding-inline:32px }
+  #admin-content .tab-btn { height:32px; min-height:32px }
+  #admin-content .toolbar :is(.toolbar-input,.toolbar-select,.btn) { min-height:38px }
+}
+@media (max-width:639px) {
+  #admin-content .header-actions:has(.admin-site-select) { width:100%; flex-wrap:nowrap }
+  #admin-content .admin-site-select { flex:1 }
+  #admin-content .toolbar { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  #admin-content .toolbar .toolbar-select-wrapper { grid-column:1 / -1 }
+  #admin-content .toolbar .btn { white-space:normal; overflow-wrap:anywhere }
+  #tab-theme-store .theme-current-card { padding:12px; gap:10px }
+  #tab-theme-store .theme-current-title-row { gap:8px }
+}
+@media (max-width:359px) {
+  #admin-content .panel-title { font-size:24px }
+  #admin-content .tab-btn { font-size:12px; padding-inline:6px }
+}
+@media (max-height:480px) {
+  #admin-content > .terminal-header,#admin-content .settings-save-bar { position:static }
+}

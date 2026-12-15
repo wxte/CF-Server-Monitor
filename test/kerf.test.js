@@ -46,13 +46,13 @@ test('group tabs preserve ordering, distinguish ungrouped nodes and count every 
   ])
 })
 
-test('list counts offline usage but ignores stale bandwidth and sorts live CPU first', () => {
-  const live = { name: 'New', os: 'Debian', online: true, net_in_speed: '1024', net_out_speed: 0, cpu: 1, usage: 20 }
-  const old = { name: 'Old', online: false, net_in_speed: 5000, net_out_speed: 3000, cpu: 90, usage: 30 }
+test('all views use cumulative counters, ignore stale bandwidth and sort live CPU first', () => {
+  const live = { name: 'New', os: 'Debian', online: true, net_in_speed: '1024', net_out_speed: 0, cpu: 1, usage: 20, net_rx: 1500, net_tx: 20 }
+  const old = { name: 'Old', online: false, net_in_speed: 5000, net_out_speed: 3000, cpu: 90, usage: 30, net_rx: 200, net_tx: 50 }
   const nodes = [old, live]
   const metrics = { online: n => n.online, usage: n => n.usage }
-  assert.deepEqual(listSummary(nodes, metrics.online, metrics.usage), {
-    online: 1, offline: 1, total: 2, globalSpeedIn: 1024, globalSpeedOut: 0, month: 50
+  assert.deepEqual(listSummary(nodes, metrics.online), {
+    online: 1, offline: 1, total: 2, globalSpeedIn: 1024, globalSpeedOut: 0, globalNetRx: 1700, globalNetTx: 70
   })
   assert.deepEqual(filterNodes(nodes, '', 'cpu', metrics), [live, old])
   assert.deepEqual(filterNodes([live,old], '', 'traffic', metrics), [old, live])

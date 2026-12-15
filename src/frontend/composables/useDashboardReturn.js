@@ -31,10 +31,14 @@ export function useDashboardReturn({ currentFilter, query, nodeSort, listGroup, 
     reportLimit.value = saved.limit
     query.value = saved.query
     nodeSort.value = saved.sort
-    // The route mounts before the server list. Wait for rows and filter measurement.
+    // The route mounts before the server list. Wait for the rows and their final dimensions.
     const stop = watch([lastSync, sitesRemaining], ([synced, remaining]) => {
       if (!synced || remaining) return
       stop()
+      // A single table or list row can be shorter than the previous card
+      // view. Keep the space reserved on switch even after a round trip.
+      const deck = document.querySelector('.kerf-deck')
+      if (deck && saved.deckOffset) deck.style.setProperty('--deck-offset', saved.deckOffset)
       frame = requestAnimationFrame(() => {
         frame = requestAnimationFrame(() => {
           const target = [...document.querySelectorAll('[data-kerf-node]')].find(
@@ -50,10 +54,11 @@ export function useDashboardReturn({ currentFilter, query, nodeSort, listGroup, 
   let target
   onBeforeRouteLeave(to => {
     if (to.name !== 'Server') return
-    const name = target?.querySelector('.node-name')
+    const name = target?.querySelector('.node-name,.server-name,.table-server-name')
     const rect = name?.getBoundingClientRect()
     previous = {
       title: rect && { left: rect.left, top: rect.top, width: rect.width, text: name.textContent, at: performance.now() },
+      deckOffset: document.querySelector('.kerf-deck')?.style.getPropertyValue('--deck-offset'),
       y: window.scrollY, x: document.querySelector('#view-table .table-container')?.scrollLeft || 0,
       node: target?.dataset.kerfNode, offset: target?.getBoundingClientRect().top,
       region: currentFilter.value, group: listGroup.value, limit: reportLimit.value, query: query.value, sort: nodeSort.value

@@ -91,8 +91,9 @@
                 </span>
                 <a
                   :href="getServerDetailHref(server)"
+                  :title="server.name"
                   class="server-name-link"
-                >{{ server.name }}</a>
+                ><span>{{ server.name }}</span></a>
               </div>
             </td>
             <td class="row-address">
@@ -133,7 +134,12 @@
                 @click.stop="emitCopySpec(server, 'price', formatServerPrice(server))"
               >{{ formatServerPrice(server) }}</span>
             </td>
-            <td class="row-extra" :data-label="trans.expirationDate"><span class="date-text">{{ server.expire_date || '-' }}</span></td>
+            <td class="row-extra" :data-label="trans.expirationDate">
+              <time v-if="server.expire_date" class="date-text" :datetime="server.expire_date" :title="server.expire_date">
+                {{ String(server.expire_date).replace(/T\d{2}:.*$/, '') }}
+              </time>
+              <span v-else>-</span>
+            </td>
             <td class="row-extra" :data-label="trans.autoRenewal">
               <span
                 class="renewal-text"

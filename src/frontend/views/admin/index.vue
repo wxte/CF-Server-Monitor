@@ -1,5 +1,5 @@
 <template>
-  <div>
+  <div class="kerf-admin-page">
     <AdminLogin
       v-if="!isLoggedIn"
       :trans="trans"
@@ -33,9 +33,7 @@
 
       <div class="main-panel kerf-summary">
         <div class="panel-header">
-          <div class="panel-title">
-            <small>WORKSPACE</small><h1>{{ trans.adminPanel }}</h1>
-          </div>
+          <h1 class="panel-title">{{ trans.adminPanel }}</h1>
           <div class="header-actions">
             <button @click="refreshServers" class="btn" :disabled="adminSiteLoading">{{ trans.refresh }}</button>
             <select
@@ -78,26 +76,30 @@
         </div>
       </div>
 
-      <div class="main-panel">
+      <div class="main-panel admin-workspace">
         <nav class="tabs" :aria-label="trans.adminPanel">
           <button
             class="tab-btn"
             :class="{ active: activeTab === 'servers' }"
+            :aria-pressed="activeTab === 'servers'"
             @click="activeTab = 'servers'"
           >{{ trans.servers }}</button>
           <button
             class="tab-btn"
             :class="{ active: activeTab === 'settings' }"
+            :aria-pressed="activeTab === 'settings'"
             @click="activeTab = 'settings'"
           >{{ trans.settings }}</button>
           <button
             class="tab-btn"
             :class="{ active: activeTab === 'database' }"
+            :aria-pressed="activeTab === 'database'"
             @click="activeTab = 'database'"
           >{{ trans.dbManagement }}</button>
           <button
             class="tab-btn"
             :class="{ active: activeTab === 'themeStore' }"
+            :aria-pressed="activeTab === 'themeStore'"
             @click="activeTab = 'themeStore'"
           >{{ trans.themeStore }}</button>
         </nav>
@@ -609,6 +611,7 @@
 </template>
 
 <script setup>
+import '../../styles/kerfAdmin.css'
 import { ref, computed, onMounted, onScopeDispose, watch, nextTick, inject } from 'vue'
 import { startAuthentication, WebAuthnAbortService } from '@simplewebauthn/browser'
 import { useRoute, useRouter } from 'vue-router'

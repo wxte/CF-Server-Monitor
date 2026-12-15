@@ -1,0 +1,126 @@
+/* Keep the site controls above charts and their tooltips. */
+body .kerf-detail .terminal-header {
+  position:sticky; top:0; z-index:100; min-height:56px; padding:6px 0;
+  margin:0; background:var(--bg-primary)
+}
+.kerf-detail :is(#info-panel,#time-selector,.chart-card,.chart-expand-btn) { scroll-margin-top:68px }
+.kerf-detail .host-card-header {
+  display:grid; grid-template-columns:minmax(148px,1fr) minmax(0,3fr) minmax(148px,1fr);
+  align-items:center; gap:12px; border:0; padding:36px 0 28px
+}
+.kerf-detail .back-btn {
+  justify-self:start; min-height:40px; padding:0 14px 0 10px; gap:5px;
+  text-transform:none; letter-spacing:normal; font:500 14px/20px var(--kerf-sans); background:var(--bg-primary)
+}
+.kerf-detail .back-btn:hover { background:var(--bg-hover) }
+/* A single line stays within the height supported by v-node-title. */
+.kerf-detail .host-name {
+  justify-content:center; text-align:center; margin:0;
+  font:300 clamp(26px,3.5vw,33px)/1.18 var(--kerf-title); letter-spacing:-.025em
+}
+.kerf-detail .node-state { justify-self:end; display:flex; gap:12px; align-items:center }
+.kerf-detail .country-os-icons { gap:8px }
+.kerf-detail .status-badge {
+  padding:6px 13px; gap:9px; background:var(--bg-secondary); color:var(--text-primary);
+  border-radius:999px; border:0; letter-spacing:normal; text-transform:none; font:500 13px/20px var(--kerf-sans)
+}
+.kerf-detail .pulse-dot { width:8px; height:8px }
+body .kerf-detail .pulse-dot.online { box-shadow:0 0 0 3px color-mix(in srgb,var(--accent-green) 18%,transparent) }
+body .kerf-detail .pulse-dot.offline { box-shadow:none; animation:none }
+
+.kerf-detail .node-stats {
+  display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1px; overflow:hidden;
+  margin-bottom:18px; border:1px solid var(--border-color); border-radius:12px; background:var(--border-color)
+}
+.kerf-detail .node-stats > div {
+  display:flex; flex-direction:column-reverse; justify-content:center; gap:5px;
+  padding:16px 8px; text-align:center; background:var(--bg-primary); color:var(--text-secondary);
+  font:12px/18px var(--kerf-sans); overflow-wrap:anywhere
+}
+.kerf-detail .node-stats b {
+  color:var(--text-primary); font:500 12px/18px var(--kerf-mono); font-variant-numeric:tabular-nums
+}
+.kerf-detail .host-card { padding:0; margin:0 0 28px; border-radius:12px; background:var(--bg-primary) }
+/* Optional GPU, kernel and billing fields can leave a partial last row. */
+.kerf-detail .sysinfo-grid { display:flex; flex-wrap:wrap; gap:1px; margin:0; background:var(--border-color) }
+.kerf-detail .sysinfo-item {
+  flex:1 0 calc(25% - 1px); padding:14px 18px; min-width:0; background:var(--bg-primary);
+  overflow-wrap:anywhere; transition:background-color .16s
+}
+.kerf-detail .sysinfo-label { margin:0 0 4px; font:13px/19px var(--kerf-sans); letter-spacing:0 }
+.kerf-detail .sysinfo-value { font:500 13px/20px var(--kerf-mono); word-break:normal; overflow-wrap:anywhere }
+
+.kerf-detail .transfer-pair { display:flex; flex-wrap:wrap; gap:2px 9px }
+.kerf-detail .transfer-pair span { white-space:nowrap }
+@media(max-width:639px) {
+  .kerf-detail .sysinfo-value.transfer-pair { font-size:11px; gap:2px 7px; letter-spacing:-.02em }
+}
+
+.kerf-detail .time-selector {
+  position:relative; display:grid; grid-template-columns:repeat(var(--ranges),minmax(0,1fr));
+  gap:0; width:min(100%,530px); margin:0 auto 18px; padding:4px; background:var(--bg-secondary)
+}
+.kerf-detail .time-selector::before {
+  content:""; position:absolute; inset:4px auto 4px 4px; width:calc((100% - 8px) / var(--ranges));
+  transform:translateX(calc(100% * var(--selected))); border-radius:999px; background:var(--text-primary)
+}
+.kerf-detail .time-selector .time-btn {
+  position:relative; padding:0; min-width:0; min-height:32px; background:transparent;
+  font:500 14px/20px var(--kerf-sans); letter-spacing:normal; transition:color .2s
+}
+.kerf-detail .time-selector .time-btn:focus-visible { outline-offset:-2px }
+.kerf-detail .time-btn:disabled { opacity:.62; cursor:progress }
+.kerf-detail .charts-container { margin:0; gap:18px; grid-template-columns:repeat(2,minmax(0,1fr)) }
+.kerf-detail .chart-card {
+  min-width:0; border-radius:12px; background:var(--bg-primary); transition:border-color .16s
+}
+body .kerf-detail .chart-card:hover { transform:none; box-shadow:none }
+.kerf-detail .chart-card .chart-card-header { padding:14px 18px; gap:8px; flex-wrap:wrap }
+.kerf-detail .chart-title {
+  min-width:0; font:500 16px/22px var(--kerf-sans); color:var(--text-primary); letter-spacing:normal
+}
+.kerf-detail .chart-header-actions { max-width:100%; overflow-wrap:anywhere }
+.kerf-detail .chart-current-value { font:600 16px/22px var(--kerf-sans); color:var(--text-primary); text-shadow:none }
+.kerf-detail .chart-subtitle { font:12px/18px var(--kerf-mono); color:var(--text-secondary) }
+.kerf-detail :is(.ping-indicator,.load-avg-row,.net-indicator) {
+  font:12px/18px var(--kerf-mono); flex-wrap:wrap; justify-content:flex-end; gap:4px 12px
+}
+.kerf-detail .chart-expand-btn { width:32px; height:32px; flex-basis:32px }
+.kerf-detail .footer-version { display:none }
+.kerf-detail .footer { justify-content:center }
+
+@media (max-width:1000px) {
+  .kerf-detail .sysinfo-item { flex-basis:calc(100% / 3 - 1px) }
+}
+@media (max-width:800px) {
+  .kerf-detail .host-card-header { padding:18px 0 }
+  .kerf-detail .back-btn { min-height:42px }
+  .kerf-detail .sysinfo-item { flex-basis:calc(50% - 1px); padding:12px }
+  .kerf-detail .charts-container { grid-template-columns:minmax(0,1fr); gap:14px }
+  .kerf-detail .chart-card .chart-card-header { padding:14px }
+  .kerf-detail .time-selector .time-btn { min-height:38px; font-size:13px }
+}
+@media (max-width:767px) {
+  .kerf-detail .node-stats {
+    grid-template-columns:repeat(2,minmax(0,1fr)); margin-bottom:14px;
+    gap:0; background:var(--bg-primary)
+  }
+  .kerf-detail .node-stats > div { padding:12px 6px }
+  .kerf-detail .sysinfo-grid { background:transparent }
+  .kerf-detail .host-card-header { grid-template-columns:1fr auto; padding:12px 0 20px }
+  .kerf-detail .host-name { grid-area:2 / 1 / auto / -1 }
+}
+@media (max-width:639px) {
+  body .container.kerf-detail { padding-inline:16px }
+  .kerf-detail .host-card { margin-bottom:20px }
+  .kerf-detail .sysinfo-label { font-size:12px; margin-bottom:3px }
+  .kerf-detail .sysinfo-value { font-size:12px; line-height:18px }
+  .kerf-detail .time-selector { margin-bottom:14px }
+}
+@media (max-width:380px) {
+  .kerf-detail .sysinfo-item { padding:10px }
+  .kerf-detail .time-selector .time-btn { font-size:11.5px }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .kerf-detail .time-selector::before { transition:transform .35s cubic-bezier(.34,1.2,.64,1) }
+}

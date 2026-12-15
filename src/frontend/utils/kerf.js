@@ -75,15 +75,17 @@ export function listGroups(servers) {
   return Array.from(counts, ([name, count]) => ({ name, count }))
 }
 
-export function listSummary(servers, online, usage) {
-  const stats = { online: 0, total: servers.length, globalSpeedIn: 0, globalSpeedOut: 0, month: 0 }
+export function listSummary(servers, online) {
+  const stats = { online: 0, total: servers.length, globalSpeedIn: 0, globalSpeedOut: 0, globalNetRx: 0, globalNetTx: 0 }
   for (const s of servers) {
     if (online(s)) {
       stats.online++
       stats.globalSpeedIn += Number(s.net_in_speed) || 0
       stats.globalSpeedOut += Number(s.net_out_speed) || 0
     }
-    stats.month += usage(s)
+    // The traffic counters are cumulative. Monthly usage is only for the quota.
+    stats.globalNetRx += Number(s.net_rx) || 0
+    stats.globalNetTx += Number(s.net_tx) || 0
   }
   stats.offline = stats.total - stats.online
   return stats

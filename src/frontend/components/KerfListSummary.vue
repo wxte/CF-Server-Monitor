@@ -6,16 +6,31 @@
       {{ g.label }}<small>{{ g.count }}</small>
     </button>
   </div>
-  <div class="list-stats">
-    <div><b>{{ stats.online }}/{{ stats.total }}</b>{{ zh ? '在线节点' : trans.online }}</div>
-    <div><b>{{ bytes(stats.globalSpeedIn) }}/s</b>{{ zh ? '实时下行' : trans.trafficIn }}</div>
-    <div><b>{{ bytes(stats.globalSpeedOut) }}/s</b>{{ zh ? '实时上行' : trans.trafficOut }}</div>
-    <div><b>{{ bytes(stats.month) }}</b>{{ zh ? '本期流量' : trans.monthlyTraffic }}</div>
+  <div class="global-stats list-stats">
+    <div class="stat-item">
+      <div class="stat-label">{{ trans.servers }}</div>
+      <div class="stat-main-value">
+        <span>{{ trans.online }}:{{ stats.online }}</span><span class="stat-sep">|</span><span>{{ trans.offline }}:{{ stats.offline }}</span>
+      </div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-label">{{ trans.totalTraffic }}</div>
+      <div class="stat-main-value">
+        <span>↓ {{ formatBytes(stats.globalNetRx) }}</span><span class="stat-sep">|</span><span>↑ {{ formatBytes(stats.globalNetTx) }}</span>
+      </div>
+    </div>
+    <div class="stat-item stat-item-full">
+      <div class="stat-label">{{ trans.realtimeSpeed }}</div>
+      <div class="stat-main-value">
+        <span>↓ {{ formatBytes(stats.globalSpeedIn) }}/s</span><span class="stat-sep">|</span><span>↑ {{ formatBytes(stats.globalSpeedOut) }}/s</span>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
 import { computed, ref, watch, onUnmounted } from 'vue'
+import { formatBytes } from '../utils/api'
 import { currentLang, useTranslation } from '../utils/i18n'
 const props = defineProps({ groups: Array, stats: Object, selected: String })
 const emit = defineEmits(['select'])
@@ -46,13 +61,6 @@ watch(strip, el => {
 const labels = computed(() => JSON.stringify(tabs.value.map(g => [g.label, g.count])))
 watch([strip,labels,() => props.selected],align,{ flush: 'post' })
 onUnmounted(() => observer?.disconnect())
-
-function bytes(value) {
-  const units = ['B','KB','MB','GB','TB','PB']
-  let i = 0
-  while (value >= 1024 && i < units.length-1) { value /= 1024; i++ }
-  return value.toFixed(!i || value >= 100 ? 0 : value >= 10 ? 1 : 2) + ' ' + units[i]
-}
 </script>
 
 <style scoped>
@@ -66,15 +74,27 @@ function bytes(value) {
 @media(prefers-reduced-motion:no-preference) {
   .list-tabs i { transition:transform .35s cubic-bezier(.34,1.2,.64,1),width .35s }
 }
-.list-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1px; border-radius:12px; margin-bottom:18px; overflow:hidden; border:1px solid var(--border-color); background:var(--border-color) }
-.list-stats div { background:var(--bg-primary); color:var(--text-secondary); text-align:center; padding:20px 12px; font:13px/20px var(--kerf-sans) }
-.list-stats b { display:block; color:var(--text-primary); font:600 20px/28px var(--kerf-sans); letter-spacing:-.01em; white-space:nowrap; margin-bottom:2px; overflow:hidden; text-overflow:ellipsis }
-@media(max-width:767px) {
-  .list-stats { grid-template-columns:repeat(2,minmax(0,1fr)) }
-  .list-stats div { padding:15px 8px }
-  .list-stats b { font-size:18px }
-  .list-stats div:nth-child(3) { order:4 }
-  .list-stats div:nth-child(4) { order:3 }
+.global-stats.list-stats {
+  grid-template-columns:repeat(3,minmax(0,1fr)); border-radius:12px; margin-bottom:18px;
+  background:var(--bg-primary); align-items:stretch
 }
-@media(max-width:359px) { .list-stats b { font-size:17px } .list-tabs button { padding-inline:10px } }
+.list-stats .stat-item { min-width:0; padding:16px 6px }
+.list-stats .stat-label { margin:0 0 5px; font:12px/18px var(--kerf-sans) }
+.list-stats .stat-main-value { display:flex; align-items:center; flex-wrap:wrap; justify-content:center; gap:0 6px }
+.list-stats .stat-main-value span { white-space:nowrap; font:12px/18px var(--kerf-mono) }
+.list-stats .stat-main-value .stat-sep { display:inline; margin:0; color:var(--border-active) }
+@media(min-width:768px) {
+  .list-stats .stat-item-full { grid-column:auto }
+}
+@media(max-width:767px) {
+  .global-stats.list-stats { grid-template-columns:minmax(0,1fr) minmax(0,1.14fr); gap:14px 0; padding:14px 4px }
+  .global-stats.list-stats .stat-item { padding:0 2px; border:0 }
+  .list-stats .stat-item-full { grid-column:1/-1 }
+  .list-stats .stat-main-value { gap:0 4px }
+  .list-stats .stat-main-value span { font-size:clamp(10px,2.82vw,12px); line-height:17px }
+}
+@media(max-width:359px) {
+  .list-tabs button { padding-inline:10px }
+  .list-stats .stat-main-value { gap:0 2px }
+}
 </style>
