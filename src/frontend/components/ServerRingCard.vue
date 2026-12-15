@@ -4,7 +4,8 @@
       <div class="server-card-header">
         <div class="server-identity">
           <span v-if="regionCode && regionCode !== 'xx'" class="country-os-icons">
-            <img class="flag-img" :src="getPublicAssetUrl('flags/' + regionCode + '.svg')" :alt="regionCode">
+            <small v-if="kerf.country_style === 'text'" class="kerf-country">{{ server.region.toUpperCase() }}</small>
+            <img v-else class="flag-img" :src="getPublicAssetUrl('flags/' + regionCode + '.svg')" :alt="regionCode">
             <OsIcon :os="server.os" />
           </span>
           <span v-else class="country-os-icons">
@@ -18,7 +19,7 @@
       <div class="server-meta">
         <div class="card-meta">
           <div v-if="sysConfig.show_price && priceText" class="card-meta-item">{{ priceText }}</div>
-          <div v-if="sysConfig.show_expire && server.expire_date" class="card-meta-item card-meta-expire">
+          <div v-if="showExpiry" class="card-meta-item card-meta-expire">
             <span :class="{ 'expired': isExpired }">{{ expireText }}</span>
             <span v-if="expireDateTitle" class="card-meta-tooltip">{{ expireDateTitle }}</span>
           </div>
@@ -109,10 +110,11 @@
         </div>
         <div class="server-card-limit-bar">
           <div v-if="trafficLimitSummary" class="server-card-limit-fill" :style="{ width: Math.min(100, trafficUsagePercent) + '%', background: getUsageColor(trafficUsagePercent) }"></div>
-          <div v-else class="server-card-limit-fill" style="background-image: linear-gradient(to right, #00d4aa, #4da6ff, #ffb870, #f85149);">></div>
+          <div v-else class="server-card-limit-fill" style="background-image: linear-gradient(to right, #00d4aa, #4da6ff, #ffb870, #f85149);"></div>
         </div>
       </div>
-      <ServerLatencyPanel
+      <KerfSpecs v-if="kerf.show_specs" :server="server" :uptime="uptimeText" :expiry="sysConfig.show_expire ? expireDateTitle : ''" />
+      <ServerLatencyPanel v-if="kerf.show_latency"
         variant="ring"
         :show-three-net-details="sysConfig.show_three_net_details"
         :has-three-net-details="hasThreeNetDetails"
@@ -132,6 +134,7 @@
 </template>
 
 <script setup>
+import KerfSpecs from './KerfSpecs.vue'
 import OsIcon from './OsIcon.vue'
 import ServerLatencyPanel from './ServerLatencyPanel.vue'
 import { DEFAULT_SERVER_CARD_CONFIG, useServerCardData } from '../composables/useServerCardData'
@@ -153,7 +156,7 @@ const props = defineProps({
 
 const {
   trans,
-  regionCode,
+  regionCode, kerf, showExpiry, uptimeText,
   statusColor,
   statusText,
   cpuPercent,

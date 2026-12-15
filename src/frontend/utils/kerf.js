@@ -1,0 +1,50 @@
+// Original Kerf keys, namespaced so other built-in and third-party options survive a save.
+export const accents = {
+  mono: ['#171717', '#f5f5f5'], green: ['#16a34a', '#3ddc84'],
+  blue: ['#2563eb', '#6ea8ff'], amber: ['#c2700a', '#f5b54a'],
+  violet: ['#7c3aed', '#b392ff'], rose: ['#e11d63', '#ff7aa8']
+}
+export const kerfDefaults = Object.freeze({
+  hero_title: '', hero_subtitle: '实时服务器状态', notice: '',
+  show_map: true, show_terminal: true, terminal_rows: 5, terminal_input: true,
+  layout: 'cards', country_style: 'text', show_price: true, show_latency: true,
+  show_specs: false, show_expiry: true, accent: 'mono', footer_text: ''
+})
+export function readKerf(options) {
+  const raw = options?.kerf
+  const result = { ...kerfDefaults }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return result
+  for (const [key, fallback] of Object.entries(kerfDefaults)) {
+    if (typeof raw[key] === typeof fallback) result[key] = raw[key]
+  }
+  if (!Object.hasOwn(accents, result.accent)) result.accent = 'mono'
+  if (!['text', 'color', 'grey'].includes(result.country_style)) result.country_style = 'text'
+  if (result.layout !== 'list') result.layout = 'cards'
+  if (!validRows(result.terminal_rows)) result.terminal_rows = 5
+  return result
+}
+export const validRows = n => Number.isInteger(n) && n >= 1 && n <= 20
+export const accentStyle = key => ({ '--kerf-day': accents[key][0], '--kerf-night': accents[key][1] })
+export function expiryWarning(date, now) {
+  return !!date && new Date(date).getTime() - now <= 7 * 86400000
+}
+export function filterNodes(list, query, sort) {
+  const matches = query ? list.filter(s => [s.name, s.region, s.server_group].some(
+    value => String(value || '').toLowerCase().includes(query.toLowerCase())
+  )) : list
+  if (!sort) return matches
+  const metric = s => {
+    switch (sort) {
+      case 'cpu': return +s.cpu || 0
+      case 'mem': return s.ram_total > 0 ? s.ram_used / s.ram_total || 0 : 0
+      case 'disk': return s.disk_total > 0 ? s.disk_used / s.disk_total || 0 : 0
+      case 'speed': return (+s.net_in_speed || 0) + (+s.net_out_speed || 0)
+      case 'traffic': return (+s.net_rx || 0) + (+s.net_tx || 0)
+      case 'expiry': return -(Date.parse(s.expire_date) || Infinity)
+      default: return 0
+    }
+  }
+  return [...matches].sort((a,b) => sort === 'name'
+    ? String(a.name).localeCompare(String(b.name), undefined, { numeric: true })
+    : metric(b) - metric(a))
+}

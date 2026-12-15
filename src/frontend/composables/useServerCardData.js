@@ -1,3 +1,4 @@
+import { readKerf, expiryWarning } from '../utils/kerf'
 import { computed } from 'vue'
 import { formatBytes, getFlagRegionCode, isServerOnline } from '../utils/api'
 import { getPublicAssetUrl } from '../utils/config'
@@ -106,6 +107,9 @@ export function useServerCardData(props) {
     return Date.now()
   })
 
+  const kerf = computed(() => props.sysConfig?.kerf || readKerf(props.sysConfig?.theme_options))
+  const showExpiry = computed(() => props.sysConfig.show_expire && kerf.value.show_expiry &&
+    expiryWarning(props.server.expire_date, currentTime.value))
   const regionCode = computed(() => getFlagRegionCode(props.server.region))
   const isOnline = computed(() => isServerOnline(props.server, currentTime.value))
   const statusColor = computed(() => isOnline.value ? 'var(--accent-green)' : 'var(--accent-red)')
@@ -464,7 +468,7 @@ export function useServerCardData(props) {
 
   return {
     trans,
-    currentTime,
+    currentTime, kerf, showExpiry,
     regionCode,
     isOnline,
     statusColor,

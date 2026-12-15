@@ -1,8 +1,8 @@
-import { ref, onMounted } from "vue";
+import { ref, onMounted, onUnmounted } from "vue";
 import { STORAGE } from "../utils/constants";
 
 const STORAGE_KEY = STORAGE.THEME_PREFERENCE;
-const themeChangeCallbacks = [];
+const themeChangeCallbacks = new Set();
 
 const currentTheme = ref("auto");
 let defaultTheme = "auto";
@@ -94,7 +94,8 @@ export const useTheme = () => {
   };
 
   const onThemeChange = (callback) => {
-    themeChangeCallbacks.push(callback);
+    themeChangeCallbacks.add(callback);
+    onUnmounted(() => themeChangeCallbacks.delete(callback));
   };
 
   onMounted(() => {

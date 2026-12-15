@@ -228,6 +228,16 @@ test('saveAppearanceOptions 只合并传入字段，不清空其它外观配置'
   assert.equal('default_language' in appearance, false);
 });
 
+test('Kerf saves through the admin API without replacing other appearance fields', async () => {
+  await seedSettings({}, { site_title: 'Preserved', preferred_theme: 'auto' });
+  const theme_options = { three_net_panel_count: 2, kerf: { show_terminal: false, notice: 'A\nB', accent: 'blue' } };
+  const saved = await adminCall({ action: 'save_theme_options', theme_options });
+  assert.equal(saved.data.success, true);
+  assert.deepEqual(await readSetting('appearance_options'), {
+    site_title: 'Preserved', preferred_theme: 'auto', theme_options
+  });
+});
+
 test('旧版纯服务器数组备份仍然可以导入', async () => {
   await seedSettings({ is_public: 'true' }, {});
 

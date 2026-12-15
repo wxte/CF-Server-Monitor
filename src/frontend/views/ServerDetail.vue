@@ -1,8 +1,13 @@
 <template>
-  <div class="container kerf-detail">
-    <TerminalHeader :title="server.name || 'Loading...'" />
+  <div class="container kerf-detail" :style="accentStyle(kerf.accent)" :data-country="kerf.country_style">
+    <TerminalHeader :title="server.name || appConfig?.site_title || 'Kerf Status'" />
     
-    <div v-if="loading" class="loading-state">
+    <div v-if="detailFailed" class="kerf-wait" role="alert">
+      <p>{{ currentLang.startsWith('zh') ? '暂时无法读取节点数据' : 'Could not load node data' }}</p>
+      <button type="button" class="btn btn-primary" @click="init">{{ trans.refresh }}</button>
+      <router-link to="/" class="back-btn">{{ trans.back }}</router-link>
+    </div>
+    <div v-else-if="loading" class="loading-state">
       <div class="loading-spinner"></div>
       <div class="loading-text">$ {{ trans.loading }}</div>
     </div>
@@ -27,19 +32,24 @@
       </div>
     </div>
 
+    <div v-if="historyFailed" role="alert" class="kerf-history-error">
+      {{ currentLang.startsWith('zh') ? '历史数据加载失败' : 'Could not load history' }}
+      <button type="button" class="btn" @click="setTimeRange(retryHours)">{{ trans.refresh }}</button>
+    </div>
     <div class="host-card">
       <div class="host-card-header">
         <div class="host-name">
 
           <span v-if="server.region && server.region !== 'xx'" class="country-os-icons">
-            <img :src="getPublicAssetUrl('flags/' + getFlagRegionCode(server.region) + '.svg')" :alt="server.region" class="flag-img">
+            <small v-if="kerf.country_style === 'text'" class="kerf-country">{{ server.region.toUpperCase() }}</small>
+            <img v-else :src="getPublicAssetUrl('flags/' + getFlagRegionCode(server.region) + '.svg')" :alt="server.region" class="flag-img">
             <OsIcon :os="server.os" />
           </span>
           <span v-else class="country-os-icons">
             <span class="flag-fallback">🏳️</span>
             <OsIcon :os="server.os" />
           </span>
-          <span>{{ server.name || 'Loading...' }}</span>
+          <span>{{ server.name || appConfig?.site_title || 'Kerf Status' }}</span>
 
         </div>
         <span class="status-badge" :class="{ online: isOnline, offline: !isOnline }">
@@ -88,11 +98,11 @@
           <span class="sysinfo-label">{{ trans.realtimeSpeed }}</span>
           <span class="sysinfo-value sysinfo-small">↓ {{ formatBytes(server.net_in_speed) }}/s / ↑ {{ formatBytes(server.net_out_speed) }}/s</span>
         </div>
-        <div class="sysinfo-item" v-if="server.net_rx_monthly">
+        <div class="sysinfo-item" v-if="server.net_rx_monthly != null || server.net_tx_monthly != null">
           <span class="sysinfo-label">{{ trans.monthlyTraffic }}</span>
           <span class="sysinfo-value sysinfo-small">↓ {{ formatBytes(server.net_rx_monthly) }} / ↑ {{ formatBytes(server.net_tx_monthly) }}</span>
         </div>
-        <div class="sysinfo-item" v-if="server.net_rx_monthly">
+        <div class="sysinfo-item" v-if="server.net_rx_monthly != null || server.net_tx_monthly != null">
           <span class="sysinfo-label">{{ trans.monthlyTrafficLimit }}</span>
           <span class="sysinfo-value sysinfo-small">
             {{ formatBytes(trafficUsageBytes) }}
@@ -368,7 +378,7 @@
     </div>
     </template>
 
-    <Footer />
+    <Footer :note="kerf.footer_text" />
 
     <div id="loginRequiredModal" class="modal-overlay" :class="{ active: showLoginModal }">
       <div class="modal-dialog">
@@ -396,7 +406,7 @@
 </template>
 
 <script setup>
-import { ref, computed, inject, onMounted, onUnmounted, watch, nextTick, h } from 'vue'
+import { ref, computed, inject, onMounted, onUnmounted, nextTick, h } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import TerminalHeader from '../components/TerminalHeader.vue'
 import Footer from '../components/Footer.vue'
@@ -407,7 +417,7 @@ import { isAdminLoggedIn } from '../utils/http'
 import { getTrafficUsageBytes } from '../composables/useServerCardData'
 import { getPublicAssetUrl } from '../utils/config.js'
 import Chart from 'chart.js/auto'
-import { t, useTranslation } from '../utils/i18n'
+import { t, currentLang, useTranslation } from '../utils/i18n'
 import { CHART, HISTORY } from '../utils/constants'
 import { formatDateTime, normalizeTimestamp as normalizeMetricTimestamp } from '../utils/time.js'
 import useTheme from '../composables/useTheme'
@@ -417,7 +427,14 @@ import { applyMikusThemeOptions } from '../utils/themeOptions.js'
 
 const route = useRoute()
 const router = useRouter()
+import { readKerf, accents, accentStyle } from '../utils/kerf.js'
 const appConfig = inject('appConfig', null)
+const kerf = computed(() => readKerf(appConfig?.theme_options))
+function applyMainLine(dataset) {
+  if (!dataset) return
+  dataset.borderColor = accents[kerf.value.accent][isLightBodyTheme() ? 0 : 1]
+  if (dataset.fill) dataset.backgroundColor = hexToRgba(dataset.borderColor, 0.06)
+}
 
 let serverId = route.params.id
 if (!serverId) {
@@ -706,7 +723,13 @@ const avgLossNode1 = ref(null)
 const avgLossNode2 = ref(null)
 const avgLossNode3 = ref(null)
 const avgLossNode4 = ref(null)
-let isInitializingCharts = false
+const detailFailed = ref(false)
+const historyFailed = ref(false)
+let displayedHours = REALTIME_HISTORY_HOURS
+let retryHours = REALTIME_HISTORY_HOURS
+let disposed = false
+let historyRequest = 0
+let historyFrame = 0
 let databaseUpgradeAlertShown = false
 let lastReportChartUpdateTime = 0
 
@@ -1173,9 +1196,11 @@ const initCharts = () => {
   for (const def of CHART_DEFS) {
     const ref = def.ref()
     if (!ref) continue
+    const datasets = def.datasets.map(d => ({ ...d }))
+    if (def.key !== 'gpu') applyMainLine(datasets[0])
     charts[def.key] = new Chart(ref.getContext('2d'), {
       type: 'line',
-      data: { labels: [], datasets: def.datasets.map(d => ({ ...d })) },
+      data: { labels: [], datasets },
       options: createChartOptions(def.unit || '', def.legend, def.formatValue, def.tickFormat, def.extraScales)
     })
   }
@@ -1196,6 +1221,7 @@ const updateChartsTheme = () => {
   Object.values(charts).forEach(chart => {
     if (!chart) return
 
+    if (chart !== charts.gpu) applyMainLine(chart.data.datasets[0])
     if (chart.options.plugins.legend.labels) {
       chart.options.plugins.legend.labels.color = chartTheme.axis
     }
@@ -1359,8 +1385,11 @@ const clearDiskIoChart = () => {
 }
 
 const loadAllHistory = async (hours) => {
+  const request = ++historyRequest
+  historyFailed.value = false
   try {
     const allData = await fetchAllHistory(serverId, hours, apiIndex.value)
+    if (disposed || request !== historyRequest) return
     lastReportChartUpdateTime = 0
     lossHistoryFields.value = Object.fromEntries(PING_FIELD_DEFS.map(item => [
       item.lossField,
@@ -1444,23 +1473,37 @@ const loadAllHistory = async (hours) => {
       avgLossNode3.value = avg(allData, 'loss_node_3', false)
       avgLossNode4.value = avg(allData, 'loss_node_4', false)
       syncProbeChartVisibility()
+    } else {
+      for (const chart of Object.values(charts)) {
+        if (!chart) continue
+        chart.data.labels = []
+        for (const dataset of chart.data.datasets) dataset.data = []
+      }
+      for (const avg of [...Object.values(avgPingRefs), ...Object.values(avgLossRefs)]) avg.value = null
+      syncProbeChartVisibility()
     }
 
+    displayedHours = hours
     updateAllChartTimeUnits(hours)
     historyLoaded.value = true
 
     await nextTick()
 
-    requestAnimationFrame(() => {
+    if (disposed || request !== historyRequest) return
+    cancelAnimationFrame(historyFrame)
+    historyFrame = requestAnimationFrame(() => {
+      if (disposed || request !== historyRequest) return
       Object.values(charts).forEach(chart => {
+        if (!chart) return
         chart.resize()
         chart.update('none')
       })
     })
   } catch (e) {
+    if (disposed || request !== historyRequest) return
     if (e && e.status === 401) {
       showLoginModal.value = true
-      currentHours.value = REALTIME_HISTORY_HOURS
+      currentHours.value = displayedHours
       historyLoaded.value = true
       return
     }
@@ -1473,6 +1516,9 @@ const loadAllHistory = async (hours) => {
       return
     }
     historyLoaded.value = true
+    retryHours = hours
+    currentHours.value = displayedHours
+    historyFailed.value = true
     console.error('[ERROR] Load history failed:', e)
   }
 }
@@ -1754,9 +1800,8 @@ const fetchCurrentStatus = async (incomingData, options = {}) => {
     let data = incomingData
     if (!data) {
       data = await fetchServerDetail(serverId, apiIndex.value)
-      if (!data) return
     }
-    if (!data) return
+    if (!data || disposed) return
 
     if (incomingData) {
       const newServer = { ...server.value }
@@ -1816,28 +1861,6 @@ const goToLogin = () => {
 let liveSocket = null
 let liveConnectionClosedByUser = false
 
-const initChartsOnMount = async () => {
-  if (isInitializingCharts || chartsReady.value) return
-  isInitializingCharts = true
-
-  await nextTick()
-  
-  const allRefsReady = cpuChartRef.value && gpuChartRef.value && gpuMemChartRef.value && gpuClockChartRef.value && gpuPowerChartRef.value && ramChartRef.value && diskChartRef.value && diskIoChartRef.value &&
-    netChartRef.value && procChartRef.value && connChartRef.value && pingChartRef.value && lossChartRef.value && loadChartRef.value
-  
-  if (allRefsReady) {
-    try {
-      initCharts()
-      chartsReady.value = true
-    } finally {
-      isInitializingCharts = false
-    }
-  } else {
-    isInitializingCharts = false
-    setTimeout(initChartsOnMount, 30)
-  }
-}
-
 const handleVisibility = () => {
   if (!liveSocket) return
   if (document.hidden) {
@@ -1886,6 +1909,7 @@ const getInjectedRuntimeConfig = () => {
 const loadThemeOptionsFromConfig = async () => {
   try {
     const runtimeConfig = getInjectedRuntimeConfig() || await fetchConfig(apiIndex.value)
+    if (disposed) return
     frontendWsTimeoutMinutes.value = normalizeLiveSocketTimeoutMinutes(runtimeConfig?.frontend_ws_timeout_minutes)
     if (runtimeConfig && Object.prototype.hasOwnProperty.call(runtimeConfig, 'theme_options')) {
       applyMikusThemeOptions(runtimeConfig.theme_options)
@@ -1896,13 +1920,24 @@ const loadThemeOptionsFromConfig = async () => {
 }
 
 const init = async () => {
+  detailFailed.value = false
+  loading.value = true
   const [initialData] = await Promise.all([
     fetchCurrentStatus(),
     loadThemeOptionsFromConfig()
   ])
-  await initChartsOnMount()
-
+  if (disposed) return
+  if (!initialData) {
+    detailFailed.value = true
+    return
+  }
+  // The successful status request mounts every canvas together, including hidden charts.
+  await nextTick()
+  if (disposed) return
+  initCharts()
+  chartsReady.value = true
   await loadAllHistory(currentHours.value)
+  if (disposed) return
   replayLatestReportUpdates(initialData)
 
   liveSocket = createLiveSocket(String(serverId), {
@@ -1916,19 +1951,16 @@ const init = async () => {
   }, apiIndex.value)
 
   document.addEventListener('visibilitychange', handleVisibility)
+  if (document.hidden) handleVisibility()
 }
-
-watch([cpuChartRef, gpuChartRef, gpuMemChartRef, gpuClockChartRef, gpuPowerChartRef, ramChartRef, diskChartRef, diskIoChartRef, netChartRef, procChartRef, connChartRef, pingChartRef, lossChartRef, loadChartRef], () => {
-  if (!chartsReady.value) {
-    initChartsOnMount()
-  }
-})
 
 onMounted(() => {
   init()
 })
 
 onUnmounted(() => {
+  disposed = true
+  cancelAnimationFrame(historyFrame)
   document.removeEventListener('visibilitychange', handleVisibility)
   if (liveSocket) liveSocket.close()
   clearLatestReportReplayTimers()

@@ -17,7 +17,7 @@
         role="tooltip"
       >{{ updateTitle }}</span>
     </span>
-    <span>© {{ new Date().getFullYear() }} {{ brand }}</span>
+    <span class="kerf-credit"><span v-if="note">{{ note }} · </span>© {{ new Date().getFullYear() }} {{ brand }}</span>
   </footer>
 </template>
 
@@ -27,6 +27,7 @@ import { LAST_WORKERS_VERSION, VERSION } from '../utils/api'
 import { useTranslation } from '../utils/i18n'
 
 import { DEFAULT_SITE_TITLE } from '../utils/constants'
+defineProps({ note: String })
 const brand = inject('appConfig', {}).site_title || DEFAULT_SITE_TITLE
 const trans = useTranslation()
 const currentVersion = computed(() => String(VERSION.value || '').trim())

@@ -5,6 +5,7 @@
         <div class="three-net-row" v-for="row in threeNetDetails" :key="'ping-' + row.key">
           <div class="three-net-head">
             <span class="three-net-name">{{ row.label }}</span>
+            <div class="kerf-mini"><KerfTrend :points="row.points" /></div>
             <strong class="three-net-value" :style="{ color: getPingColor(row.latestPing) }">{{ formatPingValue(row.latestPing) }}</strong>
           </div>
           <div class="three-net-buckets">
@@ -55,6 +56,7 @@
 </template>
 
 <script setup>
+import KerfTrend from './KerfTrend.vue'
 defineProps({
   variant: {
     type: String,

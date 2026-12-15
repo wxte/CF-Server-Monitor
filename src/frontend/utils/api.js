@@ -1,4 +1,4 @@
-import { http, DASHBOARD_TIMEOUT_MS } from './http'
+import { http, DASHBOARD_TIMEOUT_MS, DEFAULT_REQUEST_TIMEOUT_MS } from './http'
 import { getApiBases, getWsBase, hasMultipleApiBases, getTitle } from './config'
 import { DEFAULT_SITE_TITLE, FRONTEND_WS_TIMEOUT_MINUTES_MAX, LATENCY_WINDOW, STORAGE } from './constants'
 import { ref } from 'vue'
@@ -226,13 +226,14 @@ export const createLiveSocket = (subscribe, handlers = {}, apiIndex = 0, serverI
       return
     }
 
+    // Keep the whole backoff cancellable when the tab hides or the view unmounts.
     reconnectTimer = setTimeout(() => {
       reconnectTimer = null
+      if (manualClose) return
       reconnectAttempts++
-      const delay = reconnectDelay
       reconnectDelay = Math.min(reconnectDelay * 2, TIME.RECONNECT_MAX_DELAY_MS)
-      setTimeout(connect, delay)
-    }, 50)
+      connect()
+    }, reconnectDelay)
   }
 
   connect()
@@ -407,13 +408,13 @@ export const fetchServersAllWithProgress = async (onResult) => {
 }
 
 export const fetchServerDetail = async (id, apiIndex = 0) => {
-  const result = await http.getByIndex(`/api/server?id=${id}`, apiIndex)
+  const result = await http.getByIndex(`/api/server?id=${encodeURIComponent(id)}`, apiIndex, { timeoutMs: DASHBOARD_TIMEOUT_MS })
   if (result.error) return null
   return result.data
 }
 
 export const fetchAllHistory = async (id, hours, apiIndex = 0) => {
-  const result = await http.getByIndex(`/api/history/all?id=${id}&hours=${hours}`, apiIndex, { autoRedirect: false })
+  const result = await http.getByIndex(`/api/history/all?id=${encodeURIComponent(id)}&hours=${hours}`, apiIndex, { autoRedirect: false, timeoutMs: DEFAULT_REQUEST_TIMEOUT_MS })
   if (result.error) {
     const error = new Error(result.error)
     error.code = result.code

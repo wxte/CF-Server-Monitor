@@ -39,6 +39,8 @@
           <div class="theme-current-title-row">
             <span class="theme-current-name">{{ currentThemeLabel }}</span>
             <span class="theme-inuse-badge">● {{ trans.themeStoreInUse }}</span>
+            <KerfSettings v-if="!canResetToDefault" :key="selectedApiIndex" :settings="settings"
+              :api-index="selectedApiIndex" @saved="onKerfSaved" />
           </div>
           <div class="theme-current-meta">
             <span>{{ currentThemeInfo.builtin ? trans.builtinTheme : trans.themeStoreSourceGithub }}</span>
@@ -284,6 +286,7 @@
 </template>
 
 <script setup>
+import KerfSettings from './KerfSettings.vue'
 import { computed, ref, watch, reactive } from 'vue'
 import http from '../../../utils/http'
 import { currentLang } from '../../../utils/i18n'
@@ -301,6 +304,11 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['theme-applied', 'theme-options-applied', 'alert-message'])
+
+function onKerfSaved(options) {
+  emit('theme-options-applied', options)
+  showThemeMessage(props.trans.updateSuccess || 'Saved')
+}
 
 const THEME_STORE_URL = 'https://raw.githubusercontent.com/huilang-me/CFSM-Theme-Store/refs/heads/main/themes.json'
 const THEME_DEV_DOC_URL = 'https://github.com/huilang-me/CF-Server-Monitor/blob/main/theme-develop.md'

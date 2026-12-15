@@ -1,5 +1,5 @@
 <template>
-  <div class="container kerf-dashboard" :class="{ 'mikus-dashboard': isMikusTheme }">
+  <div class="container kerf-dashboard" :style="accentStyle(kerf.accent)" :data-country="kerf.country_style" :class="{ 'mikus-dashboard': isMikusTheme }">
     <TerminalHeader :title="sysConfig.site_title || DEFAULT_SITE_TITLE" />
     
     <div v-if="isLoading || (loadFailed && !lastSync)" class="kerf-wait" role="status">
@@ -33,7 +33,8 @@
       </div>
     </div>
     <template v-else>
-    <KerfOverview :servers="servers" :title="sysConfig.site_title" :stats="stats" :filter="currentFilter"
+    <KerfOverview :options="kerf" :config="cardConfig" :servers="servers"
+      @query="query = $event" @sort="nodeSort = $event" :title="sysConfig.site_title" :stats="stats" :filter="currentFilter"
       :live="liveConnected" :busy="refreshing" :failed="loadFailed" :at="lastSync" :link="getServerLink"
       :paused="showLiveTimeoutModal || liveConnectionClosedByUser" :polling="polling"
       @region="setFilter" @refresh="refreshData" />
@@ -50,7 +51,7 @@
               class="toggle-btn"
               :class="{ active: currentView === 'bar' }"
               @click="switchView('bar')"
-            >▤ {{ trans.barChart }}</button>
+            >▤ {{ kerf.layout === 'list' ? (currentLang.startsWith('zh') ? '列表' : 'List') : trans.barChart }}</button>
             <button
               class="toggle-btn"
               :class="{ active: currentView === 'ring' }"
@@ -60,7 +61,7 @@
               class="toggle-btn"
               :class="{ active: currentView === 'table' }"
               @click="switchView('table')"
-            >≡ {{ trans.table }}</button>
+            >≡ {{ kerf.layout === 'list' && currentLang.startsWith('zh') ? '表格' : trans.table }}</button>
             <button
               class="toggle-btn"
               :class="{ active: currentView === 'map' }"
@@ -81,7 +82,7 @@
             @click="setFilter(item.code)"
           >
             <span v-if="item.code === 'unknown'" class="filter-tag-icon">🏳️</span>
-            <img v-else-if="item.flagCode" :src="getPublicAssetUrl('flags/' + item.flagCode + '.svg')" :alt="item.code">
+            <img v-else-if="item.flagCode && kerf.country_style !== 'text'" :src="getPublicAssetUrl('flags/' + item.flagCode + '.svg')" :alt="item.code">
             <span class="filter-tag-label">{{ item.label }}</span>
             <span class="filter-tag-count">{{ item.count }}</span>
           </button>
@@ -106,7 +107,7 @@
                 @click="setFilter(item.code)"
               >
                 <span v-if="item.code === 'unknown'" class="filter-tag-icon">🏳️</span>
-                <img v-else-if="item.flagCode" :src="getPublicAssetUrl('flags/' + item.flagCode + '.svg')" :alt="item.code">
+                <img v-else-if="item.flagCode && kerf.country_style !== 'text'" :src="getPublicAssetUrl('flags/' + item.flagCode + '.svg')" :alt="item.code">
                 <span class="filter-tag-label">{{ item.label }}</span>
                 <span class="filter-tag-count">{{ item.count }}</span>
               </button>
@@ -121,7 +122,7 @@
             class="filter-tag filter-measure-tag"
           >
             <span v-if="item.code === 'unknown'" class="filter-tag-icon">🏳️</span>
-            <img v-else-if="item.flagCode" :src="getPublicAssetUrl('flags/' + item.flagCode + '.svg')" :alt="item.code">
+            <img v-else-if="item.flagCode && kerf.country_style !== 'text'" :src="getPublicAssetUrl('flags/' + item.flagCode + '.svg')" :alt="item.code">
             <span class="filter-tag-label">{{ item.label }}</span>
             <span class="filter-tag-count">{{ item.count }}</span>
           </button>
@@ -153,7 +154,7 @@
           <span>↑ {{ formatBytes(stats.globalNetTx) }}</span>
         </div>
       </div>
-      <div class="stat-item" :class="{ 'stat-item-full': !sysConfig.show_price }">
+      <div class="stat-item" :class="{ 'stat-item-full': !cardConfig.show_price }">
         <div class="stat-label">{{ trans.realtimeSpeed }}</div>
         <div class="stat-main-value stat-main-value-sm">
           <span class="stat-net-down-color">↓ {{ formatBytes(stats.globalSpeedIn) }}/s</span>
@@ -162,7 +163,7 @@
         </div>
       </div>
       <div
-        v-if="sysConfig.show_price"
+        v-if="cardConfig.show_price"
         class="stat-item stat-action-item"
         @click="financeModalOpen = true"
       >
@@ -174,22 +175,23 @@
       </div>
     </div>
 
-    <div id="view-card" class="view-panel" :class="{ active: isCardView, 'high-density': filteredServers.length > 12 }">
+    <div id="view-card" v-if="isCardView" class="view-panel" :class="{ active: isCardView, 'high-density': filteredServers.length > 12 }">
       <div v-if="groupedServers.length === 0" class="empty-state">
-        [!] {{ trans.noServer }} <a href="/admin#/admin" class="admin-link-color">{{ trans.backToAdmin }}</a>{{ trans.noServerSuffix }}
+        <template v-if="servers.length">{{ trans.noData }} <button type="button" class="btn" @click="query = ''; currentFilter = 'all'">{{ trans.themeConfigReset }}</button></template>
+        <template v-else>[!] {{ trans.noServer }} <a href="/admin#/admin" class="admin-link-color">{{ trans.backToAdmin }}</a>{{ trans.noServerSuffix }}</template>
       </div>
       <div v-else>
         <div v-for="group in groupedServers" :key="group.name" class="group-section">
           <div class="group-header" :data-group="group.name">
             <span class="prompt-sign">#</span> {{ group.name }} <span class="group-count">[{{ group.servers.length }}]</span>
           </div>
-          <div class="servers-grid">
+          <div :class="listMode ? 'kerf-list' : 'servers-grid'">
             <component
               :is="currentCardComponent"
               v-for="server in group.servers"
-              :key="server.id + '-' + currentView"
+              :key="(server.source || '') + server.id + '-' + currentView"
               :server="server"
-              :sys-config="sysConfig"
+              :sys-config="cardConfig"
               :to="getServerLink(server)"
             />
           </div>
@@ -197,7 +199,7 @@
       </div>
     </div>
 
-    <div id="view-table" class="view-panel" :class="{ active: currentView === 'table' }">
+    <div id="view-table" v-if="currentView === 'table'" class="view-panel" :class="{ active: currentView === 'table' }">
       <div class="table-container">
         <table class="terminal-table">
           <thead>
@@ -238,10 +240,10 @@
               </td>
               <td><b class="table-server-name">{{ server.name }}</b></td>
               <td>
-                <span v-if="server.region && server.region !== 'xx'" class="country-os-icons">
+                <span v-if="kerf.country_style !== 'text' && server.region && server.region !== 'xx'" class="country-os-icons">
                   <img :src="getPublicAssetUrl('flags/' + getFlagRegionCode(server.region) + '.svg')" :alt="server.region" class="flag-img">
                 </span>
-                <span v-else class="country-os-icons">
+                <span v-else-if="!server.region" class="country-os-icons">
                   <span class="flag-fallback">🏳️</span>
                 </span>
                 {{ (server.region || 'XX').toUpperCase() }}
@@ -383,13 +385,15 @@
       @continue="continueLiveConnection"
     />
 
-    <Footer />
+    <Footer :note="kerf.footer_text" />
   </div>
 </template>
 
 <script setup>
 import { ref, computed, inject, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { readKerf, filterNodes, accentStyle, accents } from '../utils/kerf.js'
+import KerfListRow from '../components/KerfListRow.vue'
 import KerfOverview from '../components/KerfOverview.vue'
 import { dashboardSnapshot, nextRefreshDelay } from '../utils/dashboardSnapshot.js'
 import TerminalHeader from '../components/TerminalHeader.vue'
@@ -459,6 +463,17 @@ const sysConfig = ref({
     hours: LATENCY_WINDOW.HOURS
   }
 })
+const kerf = computed(() => {
+  const options = sysConfig.value.theme_options
+  const result = readKerf(options)
+  if (typeof options.kerf?.hero_subtitle !== 'string') result.hero_subtitle = trans.value.kerfTitle
+  return result
+})
+const cardConfig = computed(() => ({
+  ...sysConfig.value, kerf: kerf.value, show_price: sysConfig.value.show_price && kerf.value.show_price
+}))
+const query = ref('')
+const nodeSort = ref('')
 const regionStats = ref({})
 const currentView = ref('bar')
 const currentFilter = ref('all')
@@ -676,37 +691,35 @@ watch(
 watch(filterMoreLabel, scheduleFilterMeasurement, { flush: 'post' })
 
 const filteredServers = computed(() => {
-  if (currentFilter.value === 'all') return servers.value
-  if (currentFilter.value === 'unknown') return servers.value.filter(s => !s.region)
-  return servers.value.filter(s => (s.region || 'xx').toLowerCase() === currentFilter.value)
+  const matches = currentFilter.value === 'all' ? servers.value : servers.value.filter(s =>
+    (s.region && s.region.toLowerCase() !== 'xx' ? s.region.toLowerCase() : 'unknown') === currentFilter.value)
+  return filterNodes(matches, query.value, nodeSort.value)
 })
 
 const groupedServers = computed(() => {
-  const groups = {}
-  const order = []
-  filteredServers.value.forEach(server => {
-    const groupName = server.server_group || 'Default'
-    if (!groups[groupName]) {
-      groups[groupName] = []
-      order.push(groupName)
-    }
-    groups[groupName].push(server)
-  })
-  return order.map(name => ({ name, servers: groups[name] }))
+  const groups = new Map()
+  for (const server of filteredServers.value) {
+    const name = nodeSort.value ? trans.value.kerfNodes : (server.server_group || 'Default')
+    if (!groups.has(name)) groups.set(name, [])
+    groups.get(name).push(server)
+  }
+  return Array.from(groups, ([name, servers]) => ({ name, servers }))
 })
 
+const listMode = computed(() => currentView.value === 'bar' && kerf.value.layout === 'list')
+const viewKey = () => STORAGE.VIEW_PREFERENCE + (kerf.value.layout === 'list' ? ':list' : '')
 const isCardView = computed(() => currentView.value === 'bar' || currentView.value === 'ring')
-const currentCardComponent = computed(() => currentView.value === 'ring' ? ServerRingCard : ServerBarCard)
+const currentCardComponent = computed(() => listMode.value ? KerfListRow : currentView.value === 'ring' ? ServerRingCard : ServerBarCard)
 
 const switchView = (viewName) => {
   const normalizedView = normalizeDashboardView(viewName, sysConfig.value.display_mode)
   currentView.value = normalizedView
-  localStorage.setItem(STORAGE.VIEW_PREFERENCE, normalizedView)
+  localStorage.setItem(viewKey(), normalizedView)
   if (normalizedView === 'map' && !mapInitialized.value) {
     initMap()
     mapInitialized.value = true
   } else if (normalizedView === 'map' && window.myMap) {
-    setTimeout(() => window.myMap.invalidateSize(), 100)
+    nextTick(() => window.myMap?.invalidateSize())
   }
 }
 
@@ -958,19 +971,17 @@ const recomputeStats = (currentTs = Date.now()) => {
   const list = servers.value || []
   let online = 0
   let speedIn = 0, speedOut = 0, netRx = 0, netTx = 0
-  const regionCounts = {}
+  const regionCounts = Object.create(null)
   let unknownCount = 0
   for (const s of list) {
-    const ts = new Date(s.last_updated || 0).getTime()
-    const isOnline = ts && (currentTs - ts) < TIME.ONLINE_THRESHOLD_MS
-    if (isOnline) {
+    if (isServerOnline(s, currentTs)) {
       online++
       speedIn += parseFloat(s.net_in_speed) || 0
       speedOut += parseFloat(s.net_out_speed) || 0
     }
     netRx += parseFloat(s.net_rx) || 0
     netTx += parseFloat(s.net_tx) || 0
-    if (s.region) {
+    if (s.region && s.region.toLowerCase() !== 'xx') {
       const key = String(s.region).toUpperCase()
       regionCounts[key] = (regionCounts[key] || 0) + 1
     } else {
@@ -986,7 +997,10 @@ const recomputeStats = (currentTs = Date.now()) => {
     globalSpeedIn: speedIn,
     globalSpeedOut: speedOut
   }
-  regionStats.value = regionCounts
+  const codes = Object.keys(regionCounts)
+  if (codes.length !== Object.keys(regionStats.value).length || codes.some(k => regionCounts[k] !== regionStats.value[k])) {
+    regionStats.value = regionCounts
+  }
   unknownStats.value = unknownCount
 }
 
@@ -1035,6 +1049,7 @@ function scheduleFallback() {
     polling.value = false
     return
   }
+  if (lastSync.value && !liveConnected.value) polling.value = true
   // Repeated socket errors must not postpone a pending HTTP refresh.
   if (refreshTimer !== null) return
   refreshTimer = setTimeout(() => {
@@ -1105,7 +1120,7 @@ async function refreshData() {
       scheduleFilterMeasurement()
       if (currentView.value === 'map' && !mapInitialized.value) switchView('map')
     }
-    if (sysConfig.value.show_price && !ratesRequested) {
+    if (cardConfig.value.show_price && servers.value.length && !ratesRequested) {
       ratesRequested = true
       loadFinanceRates()
     }
@@ -1227,7 +1242,10 @@ const initMap = () => {
 }
 
 const loadLeafletCSS = () => {
+  if (disposed) return
+  if (document.querySelector('link[data-kerf-leaflet]')?.sheet) return createMap()
   const link = document.createElement('link')
+  link.dataset.kerfLeaflet = ''
   link.rel = 'stylesheet'
   link.href = getPublicAssetUrl('files/leaflet.css')
   document.head.appendChild(link)
@@ -1239,6 +1257,7 @@ const loadLeafletCSS = () => {
 const isMobile = () => /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || window.innerWidth < 768
 
 const createMap = () => {
+  if (disposed) return
   const mobileView = isMobile()
   window.myMap = window.L.map('map-container', {
     zoomControl: false,
@@ -1251,6 +1270,7 @@ const createMap = () => {
   fetch(getPublicAssetUrl('files/world.zh.json'))
     .then(res => res.json())
     .then(worldGeoJson => {
+      if (disposed) return
       window.worldGeoJson = worldGeoJson
       drawMarkers()
     })
@@ -1277,8 +1297,8 @@ const getThemeColors = () => {
     bgPrimary: isLight ? '#0a0e14' : '#0a0e14',
     bgSecondary: isLight ? '#e8e8e0' : '#12171f',
     borderColor: isLight ? '#1e2a3a' : '#1e2a3a',
-    accentGreen: isLight ? '#00d4aa' : '#00d4aa',
-    colorBlack: isLight ? '#000' : '#000',
+    accentGreen: accents[kerf.value.accent][isLight ? 0 : 1],
+    colorBlack: isLight ? '#fff' : '#000',
     colorWhite: isLight ? '#fff' : '#fff'
   }
 }
@@ -1355,11 +1375,11 @@ onMounted(async () => {
   financeCurrency.value = getStoredFinanceCurrency()
 
   await loadDashboardConfig()
-  const rawSavedView = localStorage.getItem(STORAGE.VIEW_PREFERENCE)
-  const savedView = normalizeDashboardView(rawSavedView, sysConfig.value.display_mode)
+  const rawSavedView = localStorage.getItem(viewKey())
+  const savedView = normalizeDashboardView(rawSavedView, kerf.value.layout === 'list' ? 'bar' : sysConfig.value.display_mode)
   currentView.value = savedView
   if (rawSavedView && rawSavedView !== savedView) {
-    localStorage.setItem(STORAGE.VIEW_PREFERENCE, savedView)
+    localStorage.setItem(viewKey(), savedView)
   }
   document.addEventListener('visibilitychange', handleVisibility)
   await refreshData()
@@ -1405,5 +1425,9 @@ onUnmounted(() => {
   if (timeUpdateInterval) clearInterval(timeUpdateInterval)
   stopLiveSockets()
   if (themeObserver) themeObserver.disconnect()
+  if (mapInitialized.value && window.myMap) {
+    window.myMap.remove()
+    window.myMap = null
+  }
 })
 </script>
