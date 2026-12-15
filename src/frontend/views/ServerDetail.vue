@@ -49,7 +49,7 @@
             <span class="flag-fallback">🏳️</span>
             <OsIcon :os="server.os" />
           </span>
-          <span>{{ server.name || appConfig?.site_title || 'Kerf Status' }}</span>
+          <span v-node-title>{{ server.name || appConfig?.site_title || 'Kerf Status' }}</span>
 
         </div>
         <span class="status-badge" :class="{ online: isOnline, offline: !isOnline }">
@@ -414,6 +414,7 @@ import OsIcon from '../components/OsIcon.vue'
 import LiveConnectionTimeoutModal from '../components/LiveConnectionTimeoutModal.vue'
 import { fetchServerDetail, fetchAllHistory, fetchConfig, formatBytes, createLiveSocket, getFlagRegionCode, isServerOnline, normalizeLiveSocketTimeoutMinutes } from '../utils/api.js'
 import { isAdminLoggedIn } from '../utils/http'
+import { vNodeTitle } from '../composables/useDashboardReturn'
 import { getTrafficUsageBytes } from '../composables/useServerCardData'
 import { getPublicAssetUrl } from '../utils/config.js'
 import Chart from 'chart.js/auto'

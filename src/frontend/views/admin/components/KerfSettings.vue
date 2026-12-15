@@ -27,9 +27,10 @@
           </section>
           <section>
             <h3>{{ zh ? '节点显示' : 'Nodes' }}</h3>
-            <label>{{ zh ? '节点布局' : 'Layout' }}
+            <label>{{ zh ? '默认节点布局' : 'Default layout' }}
               <select class="form-select" v-model="draft.layout"><option value="cards">{{ zh ? '卡片' : 'Cards' }}</option><option value="list">{{ zh ? '列表' : 'List' }}</option></select>
             </label>
+            <small>{{ zh ? '访客可在首页切换视图，选择会保存在当前浏览器。' : 'Visitors can switch views on the dashboard. Their choice stays in this browser.' }}</small>
             <label>{{ zh ? '国家显示' : 'Country' }}
               <select class="form-select" v-model="draft.country_style">
                 <option value="text">{{ zh ? '文字（JP）' : 'Code (JP)' }}</option>

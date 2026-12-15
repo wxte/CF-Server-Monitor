@@ -47,14 +47,37 @@ const metadata = [
   'name', 'tags', 'server_group', 'region', 'price', 'currency', 'billing_cycle',
   'expire_date', 'auto_renewal', 'traffic_limit', 'traffic_calc_type', 'ping', 'loss'
 ]
+
+// The Worker omits these metrics from WebSocket frames (BROADCAST_DELETE_FIELDS).
+// An empty report shouldn't erase a known value. Zero traffic after a monthly
+// reset and a '0' reachability flag are both valid readings.
+const listMetrics = [
+  'net_rx_monthly', 'net_tx_monthly', 'os', 'arch', 'kernel_version',
+  'cpu_info', 'cpu_cores', 'boot_time', 'ip_v4', 'ip_v6'
+]
+function hasListMetric(key, value) {
+  if (typeof value === 'string' ? !value.trim() : !Number.isFinite(value)) return false
+  if (key === 'cpu_cores') return Number(value) > 0
+  if (key === 'boot_time') return Number(value) !== 0 && !!normalizeTimestamp(value)
+  if (key === 'net_rx_monthly' || key === 'net_tx_monthly') return Number.isFinite(+value) && +value >= 0
+  return true
+}
+
 export function reconcileServer(previous, incoming) {
   if (!previous) return incoming
   const current = sampleTime(previous)
   const sample = sampleTime(incoming)
-  if (!current || sample > current) return incoming
-  const merged = { ...incoming, ...previous }
-  for (const key of metadata) {
-    if (Object.hasOwn(incoming, key)) merged[key] = incoming[key]
+  const keepLive = current && sample <= current
+  const merged = keepLive ? { ...incoming, ...previous } : { ...incoming }
+  if (keepLive) {
+    // Settings such as expiry can be intentionally cleared with null.
+    for (const key of metadata) {
+      if (Object.hasOwn(incoming, key)) merged[key] = incoming[key]
+    }
+  }
+  for (const key of listMetrics) {
+    if (Object.hasOwn(incoming, key) && hasListMetric(key, incoming[key])) merged[key] = incoming[key]
+    else if (Object.hasOwn(previous, key)) merged[key] = previous[key]
   }
   return merged
 }

@@ -38,6 +38,46 @@ test('delayed list response can refresh history and labels but cannot roll back 
   assert.equal(reconcileServer(undefined, stale), stale)
 })
 
+test('list-only metrics refresh even when the live sample is newer or tied', () => {
+  const now = Date.UTC(2026, 0, 1)
+  const live = {
+    sample_timestamp: now, last_updated: now, cpu: 90, net_in_speed: 420,
+    net_rx_monthly: 10, net_tx_monthly: 12, os: null, arch: '', cpu_cores: 2,
+    cpu_info: 'old', kernel_version: '', boot_time: now - 9000, ip_v4: '1', ip_v6: '0'
+  }
+  const updated = {
+    net_rx_monthly: 1000, net_tx_monthly: 1200, os: 'Debian', arch: 'x86_64',
+    cpu_info: 'new', cpu_cores: 4, kernel_version: '6.12', boot_time: now - 5000,
+    ip_v4: '0', ip_v6: '1'
+  }
+  for (const last_updated of [now - 1000, now]) {
+    const incoming = { ...updated, last_updated, cpu: 30, net_in_speed: 80 }
+    assert.deepEqual(reconcileServer(live, incoming), { ...live, ...updated })
+  }
+})
+
+test('partial reports keep known system details but accept monthly counter resets and cleared settings', () => {
+  const now = Date.UTC(2026, 0, 1)
+  const live = {
+    sample_timestamp: now, cpu: 90, net_rx_monthly: 1500, net_tx_monthly: 1600,
+    os: 'Debian', arch: 'arm64', cpu_info: 'ARM', cpu_cores: 4, kernel_version: '6.12',
+    boot_time: now - 60000, expire_date: '2026-01-03'
+  }
+  for (const last_updated of [now - 1000, now + 1000]) {
+    const partial = {
+      last_updated, cpu: 30, net_rx_monthly: 0, net_tx_monthly: null, expire_date: null,
+      os: null, arch: undefined, cpu_info: ' ', cpu_cores: 0, boot_time: '0'
+    }
+    const merged = reconcileServer(live, partial)
+    assert.equal(merged.cpu, last_updated > now ? 30 : 90)
+    assert.equal(merged.expire_date, null)
+    assert.equal(merged.net_rx_monthly, 0)
+    for (const key of ['net_tx_monthly', 'os', 'arch', 'cpu_info', 'cpu_cores', 'kernel_version', 'boot_time']) {
+      assert.equal(merged[key], live[key], key)
+    }
+  }
+})
+
 test('dashboard buffers separate identical server IDs from different sites', () => {
   const a = { source: 'https://a.example', id: 'abc' }
   const b = { source: 'https://b.example', id: 'abc' }

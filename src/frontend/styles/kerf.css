@@ -335,3 +335,8 @@ body.light :is(.kerf-dashboard,.kerf-detail) { --kerf-accent:var(--kerf-day) }
 .kerf-marker[aria-pressed=true],.kerf-marker:hover { r:1.2 }
 .kerf-credit { text-align:right; min-width:0 }
 .kerf-history-error { display:flex; gap:16px; align-items:center; justify-content:center; margin-bottom:14px; color:var(--text-secondary) }
+
+/* The theme button's radial animation replaces the browser's crossfade. */
+.kerf-theme-swap::view-transition-old(root),
+.kerf-theme-swap::view-transition-new(root) { animation:none; mix-blend-mode:normal }
+.kerf-theme-swap::view-transition { pointer-events:none }

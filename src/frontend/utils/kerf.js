@@ -28,12 +28,16 @@ export const accentStyle = key => ({ '--kerf-day': accents[key][0], '--kerf-nigh
 export function expiryWarning(date, now) {
   return !!date && new Date(date).getTime() - now <= 7 * 86400000
 }
-export function filterNodes(list, query, sort) {
-  const matches = query ? list.filter(s => [s.name, s.region, s.server_group].some(
+export function filterNodes(list, query, sort, listMode) {
+  const matches = query ? list.filter(s => [s.name, s.region, s.server_group, s.os].some(
     value => String(value || '').toLowerCase().includes(query.toLowerCase())
   )) : list
   if (!sort) return matches
   const metric = s => {
+    if (listMode) {
+      if (sort === 'traffic') return listMode.usage(s)
+      if (sort !== 'expiry' && !listMode.online(s)) return -Infinity
+    }
     switch (sort) {
       case 'cpu': return +s.cpu || 0
       case 'mem': return s.ram_total > 0 ? s.ram_used / s.ram_total || 0 : 0
@@ -47,4 +51,40 @@ export function filterNodes(list, query, sort) {
   return [...matches].sort((a,b) => sort === 'name'
     ? String(a.name).localeCompare(String(b.name), undefined, { numeric: true })
     : metric(b) - metric(a))
+}
+
+// Match Kerf's narrow network column. The units must fit even on 360px screens.
+export function rateShort(value) {
+  let n = Math.max(0, Number(value) || 0)
+  const digits = n < 1024 || n >= 102400 ? 0 : 1
+  let unit = 0
+  while (n >= 1024 && unit < 5) { n /= 1024; unit++ }
+  return n.toFixed(digits) + 'BKMGTP'[unit] + '/s'
+}
+
+export function listGroups(servers) {
+  const counts = new Map()
+  for (const s of servers) {
+    const key = s.server_group || ''
+    counts.set(key, (counts.get(key) || 0) + 1)
+  }
+  const ungrouped = counts.get('')
+  counts.delete('')
+  if (!counts.size) return []
+  if (ungrouped) counts.set('', ungrouped)
+  return Array.from(counts, ([name, count]) => ({ name, count }))
+}
+
+export function listSummary(servers, online, usage) {
+  const stats = { online: 0, total: servers.length, globalSpeedIn: 0, globalSpeedOut: 0, month: 0 }
+  for (const s of servers) {
+    if (online(s)) {
+      stats.online++
+      stats.globalSpeedIn += Number(s.net_in_speed) || 0
+      stats.globalSpeedOut += Number(s.net_out_speed) || 0
+    }
+    stats.month += usage(s)
+  }
+  stats.offline = stats.total - stats.online
+  return stats
 }

@@ -1,6 +1,7 @@
 import test from 'node:test'
+import { DASHBOARD_VIEWS, normalizeDashboardView, resolveDisplayMode } from '../src/frontend/utils/displayMode.js'
 import assert from 'node:assert/strict'
-import { readKerf, kerfDefaults, expiryWarning, filterNodes } from '../src/frontend/utils/kerf.js'
+import { readKerf, kerfDefaults, expiryWarning, filterNodes, listGroups, listSummary, rateShort } from '../src/frontend/utils/kerf.js'
 
 test('Kerf normalizes the 15 settings without losing false and blank fields', () => {
   assert.equal(Object.keys(kerfDefaults).length, 15)
@@ -27,4 +28,38 @@ test('Terminal sorting leaves the original order intact and matches region, name
   assert.deepEqual(filterNodes(nodes,'edge',''), [b])
   assert.deepEqual(filterNodes(nodes,'Tokyo',''), [a])
   assert.deepEqual(filterNodes(nodes,'',''), [a,b])
+})
+
+test('dashboard list and table are independent while legacy admin list still selects table', () => {
+  assert.deepEqual(DASHBOARD_VIEWS, ['bar', 'ring', 'list', 'table', 'map'])
+  for (const view of DASHBOARD_VIEWS) assert.equal(normalizeDashboardView(view, 'list'), view)
+  assert.equal(normalizeDashboardView(null, 'list'), 'list')
+  assert.equal(normalizeDashboardView('bad', 'ring'), 'ring')
+  assert.equal(resolveDisplayMode({ display_mode: 'list' }), 'table')
+})
+
+test('group tabs preserve ordering, distinguish ungrouped nodes and count every node once', () => {
+  assert.deepEqual(listGroups([{}, { server_group: '' }]), [])
+  const nodes = [{}, { server_group: 'Edge' }, { server_group: 'Compute' }, { server_group: 'Edge' }]
+  assert.deepEqual(listGroups(nodes), [
+    { name: 'Edge', count: 2 }, { name: 'Compute', count: 1 }, { name: '', count: 1 }
+  ])
+})
+
+test('list counts offline usage but ignores stale bandwidth and sorts live CPU first', () => {
+  const live = { name: 'New', os: 'Debian', online: true, net_in_speed: '1024', net_out_speed: 0, cpu: 1, usage: 20 }
+  const old = { name: 'Old', online: false, net_in_speed: 5000, net_out_speed: 3000, cpu: 90, usage: 30 }
+  const nodes = [old, live]
+  const metrics = { online: n => n.online, usage: n => n.usage }
+  assert.deepEqual(listSummary(nodes, metrics.online, metrics.usage), {
+    online: 1, offline: 1, total: 2, globalSpeedIn: 1024, globalSpeedOut: 0, month: 50
+  })
+  assert.deepEqual(filterNodes(nodes, '', 'cpu', metrics), [live, old])
+  assert.deepEqual(filterNodes([live,old], '', 'traffic', metrics), [old, live])
+  assert.deepEqual(filterNodes(nodes, 'DEBIAN', ''), [live])
+  assert.deepEqual(nodes, [old, live])
+})
+
+test('list rates use Kerf short units', () => {
+  assert.deepEqual([0, 512, 1536, 102400, 3 * 1024 ** 2].map(rateShort), ['0B/s', '512B/s', '1.5K/s', '100K/s', '3M/s'])
 })

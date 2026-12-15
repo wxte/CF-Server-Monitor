@@ -12,10 +12,13 @@
 
           <div class="form-group flex-1">
             <label class="form-label">{{ trans.displayMode }}</label>
-            <select v-model="settings.display_mode" class="form-select">
-              <option value="bar">{{ compactLayout ? trans.kerfList : trans.displayModeBar }}</option>
+            <select v-if="compactLayout" class="form-select" disabled>
+              <option>{{ trans.kerfList }} · Kerf</option>
+            </select>
+            <select v-else v-model="settings.display_mode" class="form-select">
+              <option value="bar">{{ trans.displayModeBar }}</option>
               <option value="ring">{{ trans.displayModeRing }}</option>
-              <option value="table">{{ compactLayout ? trans.kerfTable : trans.displayModeTable }}</option>
+              <option value="table">{{ trans.kerfTable }}</option>
             </select>
           </div>
         </div>

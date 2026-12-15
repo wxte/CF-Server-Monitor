@@ -3,6 +3,7 @@ import { STORAGE } from "../utils/constants";
 
 const STORAGE_KEY = STORAGE.THEME_PREFERENCE;
 const themeChangeCallbacks = new Set();
+let themeTransition;
 
 const currentTheme = ref("auto");
 let defaultTheme = "auto";
@@ -79,6 +80,35 @@ export const useTheme = () => {
     applyTheme(normalizedTheme);
   };
 
+  // Kerf opens the new palette from the button. Automatic changes stay instant.
+  const switchTheme = (theme, event) => {
+    const apply = () => setTheme(theme);
+    if (!document.startViewTransition || document.hidden ||
+        !window.matchMedia("(prefers-reduced-motion: no-preference)").matches ||
+        resolveTheme(theme) === resolveTheme(currentTheme.value)) return apply();
+
+    const rect = event?.currentTarget?.getBoundingClientRect();
+    const x = rect ? rect.left + rect.width / 2 : innerWidth - 32;
+    const y = rect ? rect.top + rect.height / 2 : 32;
+    const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    const root = document.documentElement;
+    themeTransition?.skipTransition();
+    root.classList.add("kerf-theme-swap");
+    const transition = document.startViewTransition(apply);
+    themeTransition = transition;
+    transition.ready.then(() => {
+      root.animate({
+        clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`]
+      }, { duration: 470, easing: "cubic-bezier(.3,.1,.2,1)", pseudoElement: "::view-transition-new(root)" });
+    }).catch(() => {});
+    const done = () => {
+      if (transition !== themeTransition) return;
+      root.classList.remove("kerf-theme-swap");
+      themeTransition = null;
+    };
+    transition.finished.then(done, done);
+  };
+
   const toggleTheme = () => {
     const themes = ["dark", "light", "auto"];
     const currentIndex = themes.indexOf(currentTheme.value);
@@ -105,6 +135,7 @@ export const useTheme = () => {
   return {
     currentTheme,
     setTheme,
+    switchTheme,
     getPreferredTheme,
     applyTheme,
     toggleTheme,

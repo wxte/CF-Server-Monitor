@@ -15,7 +15,6 @@
   min-width:0; overflow-wrap:anywhere
 }
 .server-meta,.server-meta .card-meta { flex-wrap:wrap; row-gap:6px }
-.kerf-row .identity b { overflow-wrap:anywhere }
 .kerf-tools-menu .lang-select-wrapper { min-width:0 }
 @media (max-width:800px) {
   body .terminal-header { z-index:42 }

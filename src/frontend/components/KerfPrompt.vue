@@ -20,7 +20,7 @@ import { currentLang } from '../utils/i18n'
 import { getThreeNetPanelCount } from '../utils/themeOptions'
 const props = defineProps({ servers: Array, config: Object, stats: Object })
 const emit = defineEmits(['query', 'sort', 'limit', 'reset'])
-const { setTheme } = useTheme()
+const { switchTheme } = useTheme()
 const input = ref(null)
 const line = ref('')
 const message = ref('')
@@ -99,7 +99,7 @@ function run() {
       break
     case 'ping': case 'diff': message.value = ping(cmd,arg); break
     case 'neofetch': message.value = props.config.site_title + ' · ' + props.stats.online + '/' + props.stats.total + ' online'; break
-    case 'theme': setTheme(document.body.classList.contains('light') ? 'dark' : 'light'); break
+    case 'theme': switchTheme(document.body.classList.contains('light') ? 'dark' : 'light'); break
     case 'reset': case 'clear': emit('reset'); break
     default: message.value = zh.value ? '未知命令，输入 help 查看帮助' : 'Unknown command. Try help.'
   }

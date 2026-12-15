@@ -1,5 +1,5 @@
 <template>
-  <div class="container kerf-dashboard" @click.capture="rememberNode" :style="accentStyle(kerf.accent)" :data-country="kerf.country_style" :class="{ 'mikus-dashboard': isMikusTheme }">
+  <div class="container kerf-dashboard" @click.capture="rememberNode" :style="accentStyle(kerf.accent)" :data-country="kerf.country_style" :class="{ 'mikus-dashboard': isMikusTheme, 'kerf-list-mode': listMode, restoring: restored }">
     <TerminalHeader :title="sysConfig.site_title || DEFAULT_SITE_TITLE" />
     
     <div v-if="isLoading || (loadFailed && !lastSync)" class="kerf-wait" role="status">
@@ -33,15 +33,17 @@
       </div>
     </div>
     <template v-else>
-    <KerfOverview :options="kerf" :config="cardConfig" :servers="servers"
-      @query="query = $event" @sort="nodeSort = $event" :title="sysConfig.site_title" :stats="stats" :filter="currentFilter"
+    <KerfOverview v-model:report-limit="reportLimit" :options="kerf" :config="cardConfig" :servers="groupServers"
+      :list-rows="listMode ? filteredServers : null" :node-sort="nodeSort"
+      @query="query = $event" @sort="nodeSort = $event" :title="sysConfig.site_title" :stats="listMode ? listStats : stats" :filter="currentFilter"
       :live="liveConnected" :busy="refreshing" :failed="loadFailed" :at="lastSync" :link="getServerLink"
       :paused="showLiveTimeoutModal || liveConnectionClosedByUser" :polling="polling"
       @region="setFilter" @refresh="refreshData" />
 
     <div class="kerf-section" id="nodes">
       <h2>{{ trans.kerfNodes }}</h2>
-      <p>{{ trans.servers }} {{ filteredServers.length }} · {{ trans.group }} {{ groupedServers.length }}</p>
+      <p v-if="listMode">{{ listCaption }}</p>
+      <p v-else>{{ trans.servers }} {{ filteredServers.length }} · {{ trans.group }} {{ groupedServers.length }}</p>
       <button v-if="query || nodeSort || currentFilter !== 'all'" class="kerf-reset" type="button"
         @click="query = ''; nodeSort = ''; currentFilter = 'all'">
         {{ [currentFilter !== 'all' ? currentFilter.toUpperCase() : '',query,nodeSort].filter(Boolean).join(' · ') }} · {{ trans.themeConfigReset }} ×
@@ -50,31 +52,16 @@
     <div class="nav-area">
       <div class="header-row">
         <div class="controls-group">
-          <div class="view-toggle">
-            <button
-              class="toggle-btn"
-              :class="{ active: currentView === 'bar' }"
-              @click="switchView('bar')"
-            >▤ {{ kerf.layout === 'list' ? trans.kerfList : trans.barChart }}</button>
-            <button
-              class="toggle-btn"
-              :class="{ active: currentView === 'ring' }"
-              @click="switchView('ring')"
-            >◌ {{ trans.ringChart }}</button>
-            <button
-              class="toggle-btn"
-              :class="{ active: currentView === 'table' }"
-              @click="switchView('table')"
-            >≡ {{ kerf.layout === 'list' ? trans.kerfTable : trans.table }}</button>
-            <button
-              class="toggle-btn"
-              :class="{ active: currentView === 'map' }"
-              @click="switchView('map')"
-            >◉ {{ trans.map }}</button>
+          <div ref="viewToggle" class="view-toggle" role="group" :aria-label="trans.displayMode">
+            <button v-for="view in views" :key="view.id" type="button" class="toggle-btn"
+              :class="{ active: currentView === view.id }" :aria-pressed="currentView === view.id"
+              :data-view="view.id" @click="switchView(view.id)">
+              <span aria-hidden="true">{{ view.icon }}</span>{{ view.label }}
+            </button>
           </div>
         </div>
       </div>
-      <div v-show="filterOptionEntries.length" class="filter-wrap" ref="filterWrap">
+      <div v-show="!listMode && filterOptionEntries.length" class="filter-wrap" ref="filterWrap">
         <div class="filter-bar" id="ajax-filters">
           <button
             v-for="item in visibleFilterOptions"
@@ -138,7 +125,9 @@
       </div>
     </div>
 
-    <div class="global-stats" :class="{ 'mikus-global-stats': isMikusTheme }">
+    <KerfListSummary v-if="listMode" :groups="listGroups" :stats="listStats" :selected="listGroup"
+      @select="selectListGroup" />
+    <div v-else class="global-stats" :class="{ 'mikus-global-stats': isMikusTheme }">
       <div v-if="isMikusTheme" class="mikus-stats-mascot" aria-hidden="true">
         <img class="mikus-stats-mascot-img" :src="mikusAsset('QWQ.webp')" alt="">
       </div>
@@ -179,7 +168,13 @@
       </div>
     </div>
 
-    <div id="view-card" v-if="isCardView" class="view-panel" :class="{ active: isCardView, 'high-density': filteredServers.length > 12 }">
+    <div v-if="listMode" id="view-list" class="kerf-list">
+      <div v-if="!filteredServers.length" class="empty-state">{{ servers.length ? trans.noData : trans.noServer }}</div>
+      <KerfListRow v-for="(server, i) in filteredServers" :key="serverKey(server)"
+        :style="restored ? null : { '--row-index': Math.min(i, 12) }"
+        :server="server" :sys-config="cardConfig" :data-kerf-node="getServerLink(server)" :to="getServerLink(server)" />
+    </div>
+    <div id="view-card" v-else-if="isCardView" class="view-panel" :class="{ active: isCardView, 'high-density': filteredServers.length > 12 }">
       <div v-if="groupedServers.length === 0" class="empty-state">
         <template v-if="servers.length">{{ trans.noData }}</template>
         <template v-else>[!] {{ trans.noServer }} <a href="/admin#/admin" class="admin-link-color">{{ trans.backToAdmin }}</a>{{ trans.noServerSuffix }}</template>
@@ -189,7 +184,7 @@
           <div class="group-header" :data-group="group.name">
             <span class="prompt-sign">#</span> {{ group.name }} <span class="group-count">[{{ group.servers.length }}]</span>
           </div>
-          <div :class="listMode ? 'kerf-list' : 'servers-grid'">
+          <div class="servers-grid">
             <component
               :is="currentCardComponent"
               v-for="server in group.servers"
@@ -399,7 +394,8 @@
 import { ref, computed, inject, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useDashboardReturn } from '../composables/useDashboardReturn.js'
-import { readKerf, filterNodes, accentStyle, accents } from '../utils/kerf.js'
+import { readKerf, filterNodes, accentStyle, accents, listGroups as collectGroups, listSummary } from '../utils/kerf.js'
+import KerfListSummary from '../components/KerfListSummary.vue'
 import KerfListRow from '../components/KerfListRow.vue'
 import KerfOverview from '../components/KerfOverview.vue'
 import { dashboardSnapshot, nextRefreshDelay } from '../utils/dashboardSnapshot.js'
@@ -411,7 +407,7 @@ import Footer from '../components/Footer.vue'
 import OsIcon from '../components/OsIcon.vue'
 import LiveConnectionTimeoutModal from '../components/LiveConnectionTimeoutModal.vue'
 import { fetchConfig, fetchServersAll, fetchServersAllWithProgress, formatBytes, createLiveSocket, getFlagRegionCode, isServerOnline, normalizeLiveSocketTimeoutMinutes } from '../utils/api.js'
-import { calcTrafficUsagePercent, getUsageColor } from '../composables/useServerCardData'
+import { calcTrafficUsagePercent, getUsageColor, getTrafficUsageBytes } from '../composables/useServerCardData'
 import { getTitle, hasMultipleApiBases, getApiBases, getPublicAssetUrl } from '../utils/config'
 import { currentLang, useTranslation } from '../utils/i18n.js'
 import { TIME, DEFAULT_SITE_TITLE, STORAGE, LATENCY_WINDOW } from '../utils/constants'
@@ -487,6 +483,10 @@ const query = ref('')
 const nodeSort = ref('')
 const regionStats = ref({})
 const currentView = ref('bar')
+const viewToggle = ref(null)
+const listMode = computed(() => currentView.value === 'list')
+const listGroup = ref(null)
+const reportLimit = ref(null)
 const currentFilter = ref('all')
 const filterWrap = ref(null)
 const filterMeasure = ref(null)
@@ -508,6 +508,13 @@ const router = useRouter()
 
 const trans = useTranslation()
 const financeRateCurrencies = DISPLAY_FINANCE_CURRENCIES
+const views = computed(() => [
+  { id: 'bar', icon: '▤', label: trans.value.barChart },
+  { id: 'ring', icon: '◌', label: trans.value.ringChart },
+  { id: 'list', icon: '≡', label: trans.value.kerfList },
+  { id: 'table', icon: '▦', label: trans.value.kerfTable },
+  { id: 'map', icon: '◉', label: trans.value.map }
+])
 const isMikusTheme = computed(() => isMikusThemeEnabled(sysConfig.value.theme_options))
 
 const mikusAsset = (filename) => getMikusAssetUrl(filename)
@@ -570,6 +577,8 @@ const setFinanceCurrency = (event) => {
 }
 
 const loadFinanceRates = async () => {
+  if (ratesRequested || listMode.value || !cardConfig.value.show_price || !servers.value.length) return
+  ratesRequested = true
   try {
     const { rates, source } = await getDailyExchangeRates()
     exchangeRates.value = rates
@@ -701,10 +710,41 @@ watch(
 
 watch(filterMoreLabel, scheduleFilterMeasurement, { flush: 'post' })
 
+// In Kerf's list, the selected group scopes the overview, stats and report.
+// Search and region filters further narrow the rows and the report only.
+const listGroups = computed(() => collectGroups(servers.value))
+const listMetrics = {
+  online: s => isServerOnline(s, s.current_timestamp || now.value),
+  usage: getTrafficUsageBytes
+}
+const groupServers = computed(() => listMode.value && listGroup.value !== null
+  ? servers.value.filter(s => (s.server_group || '') === listGroup.value)
+  : servers.value)
+const listStats = computed(() => listSummary(groupServers.value, listMetrics.online, listMetrics.usage))
+const region = s => s.region && s.region.toLowerCase() !== 'xx' ? s.region.toLowerCase() : 'unknown'
+const selectListGroup = name => {
+  listGroup.value = name
+  if (!groupServers.value.some(s => region(s) === currentFilter.value)) currentFilter.value = 'all'
+}
+watch([listGroups, sitesRemaining, lastSync], ([groups, remaining, synced]) => {
+  if (remaining || !synced) return
+  if (listGroup.value !== null && !groups.some(g => g.name === listGroup.value)) listGroup.value = null
+  if (currentFilter.value !== 'all' && !servers.value.some(s => region(s) === currentFilter.value)) currentFilter.value = 'all'
+})
 const filteredServers = computed(() => {
-  const matches = currentFilter.value === 'all' ? servers.value : servers.value.filter(s =>
-    (s.region && s.region.toLowerCase() !== 'xx' ? s.region.toLowerCase() : 'unknown') === currentFilter.value)
-  return filterNodes(matches, query.value, nodeSort.value)
+  const matches = currentFilter.value === 'all' ? groupServers.value : groupServers.value.filter(s =>
+    region(s) === currentFilter.value)
+  return filterNodes(matches, query.value, nodeSort.value, listMode.value ? listMetrics : null)
+})
+const listCaption = computed(() => {
+  const zh = currentLang.value.startsWith('zh')
+  const label = zh ? '个节点' : trans.value.kerfNodes
+  const total = groupServers.value.length
+  const found = filteredServers.value.length
+  if (query.value || currentFilter.value !== 'all') return `${found} / ${total} ${label}`
+  if (listGroup.value !== null) return `${listGroup.value || (zh ? '未分组' : 'Ungrouped')} · ${total} ${label}`
+  const n = listGroups.value.length
+  return `${total} ${label}` + (n ? ` · ${n} ${zh ? '个分组' : trans.value.group}` : '')
 })
 
 const groupedServers = computed(() => {
@@ -717,15 +757,31 @@ const groupedServers = computed(() => {
   return Array.from(groups, ([name, servers]) => ({ name, servers }))
 })
 
-const listMode = computed(() => currentView.value === 'bar' && kerf.value.layout === 'list')
-const viewKey = () => STORAGE.VIEW_PREFERENCE + (kerf.value.layout === 'list' ? ':list' : '')
+// Old list preferences used "bar" to mean compact rows. Keep card choices separate.
+const viewKey = () => STORAGE.VIEW_PREFERENCE + (kerf.value.layout === 'list' ? ':list:v2' : '')
 const isCardView = computed(() => currentView.value === 'bar' || currentView.value === 'ring')
-const currentCardComponent = computed(() => listMode.value ? KerfListRow : currentView.value === 'ring' ? ServerRingCard : ServerBarCard)
+const currentCardComponent = computed(() => currentView.value === 'ring' ? ServerRingCard : ServerBarCard)
 
 const switchView = (viewName) => {
   const normalizedView = normalizeDashboardView(viewName, sysConfig.value.display_mode)
+  const crossingList = (normalizedView === 'list') !== listMode.value
+  const top = crossingList ? viewToggle.value?.getBoundingClientRect().top : undefined
   currentView.value = normalizedView
+  // The user may have chosen a different region outside this group's scope.
+  if (listMode.value && listGroup.value !== null && currentFilter.value !== 'all' &&
+      !groupServers.value.some(s => region(s) === currentFilter.value)) listGroup.value = null
+  filterMoreOpen.value = false
   localStorage.setItem(viewKey(), normalizedView)
+  if (crossingList) nextTick(() => {
+    if (!listMode.value) {
+      scheduleFilterMeasurement()
+      loadFinanceRates()
+    }
+    // Keep the view buttons under the user's finger as the overview changes height.
+    if (viewToggle.value && top >= 0 && top < window.innerHeight) {
+      window.scrollBy({ top: viewToggle.value.getBoundingClientRect().top - Math.max(top, listMode.value ? 64 : 0), behavior: 'instant' })
+    }
+  })
   if (normalizedView === 'map' && !mapInitialized.value) {
     initMap()
     mapInitialized.value = true
@@ -1144,10 +1200,7 @@ async function refreshData() {
       scheduleFilterMeasurement()
       if (currentView.value === 'map' && !mapInitialized.value) switchView('map')
     }
-    if (cardConfig.value.show_price && servers.value.length && !ratesRequested) {
-      ratesRequested = true
-      loadFinanceRates()
-    }
+    loadFinanceRates()
     failures = 0
     for (const [key, samples] of playbackBuffers) {
       const row = nodesByKey.value.get(key)
@@ -1413,7 +1466,7 @@ onMounted(async () => {
   await loadDashboardConfig()
   if (disposed) return
   const rawSavedView = localStorage.getItem(viewKey())
-  const savedView = normalizeDashboardView(rawSavedView, kerf.value.layout === 'list' ? 'bar' : sysConfig.value.display_mode)
+  const savedView = normalizeDashboardView(rawSavedView, kerf.value.layout === 'list' ? 'list' : sysConfig.value.display_mode)
   currentView.value = savedView
   if (rawSavedView && rawSavedView !== savedView) {
     localStorage.setItem(viewKey(), savedView)
@@ -1465,5 +1518,5 @@ onUnmounted(() => {
     window.myMap = null
   }
 })
-const rememberNode = useDashboardReturn({ currentFilter, query, nodeSort, lastSync, sitesRemaining })
+const { rememberNode, restored } = useDashboardReturn({ currentFilter, query, nodeSort, listGroup, reportLimit, lastSync, sitesRemaining })
 </script>
